@@ -6,7 +6,7 @@ import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.minecraft.data.PackOutput;
-import net.minecraftforge.common.data.LanguageProvider;
+import net.neoforged.neoforge.common.data.LanguageProvider;
 
 final class ModLang extends LanguageProvider {
 

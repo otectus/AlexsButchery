@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 
 /**
@@ -60,6 +61,11 @@ public class CarcassRenderer implements BlockEntityRenderer<CarcassBlockEntity> 
         if (block.hanging(state)) CarcassScene.renderHanging(subject, facing,
                 entity.getLevel().getBlockState(entity.getBlockPos().above()), pose, buffers, light);
         else CarcassScene.renderLying(subject, facing, CarcassBounds.groundLevel(entity.getLevel(), entity.getBlockPos()), pose, buffers, light);
+    }
+
+    @Override
+    public AABB getRenderBoundingBox(CarcassBlockEntity entity) {
+        return entity.renderBounds();
     }
 
     @Override

@@ -208,11 +208,11 @@ public final class CompatDefs {
     }
 
     private static ResourceLocation amd(String path) {
-        return new ResourceLocation(AMD, path);
+        return ResourceLocation.fromNamespaceAndPath(AMD, path);
     }
 
     private static ResourceLocation ad(String path) {
-        return new ResourceLocation(AD, path);
+        return ResourceLocation.fromNamespaceAndPath(AD, path);
     }
 
     private CompatDefs() {}

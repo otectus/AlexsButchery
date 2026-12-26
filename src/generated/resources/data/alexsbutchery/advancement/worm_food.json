@@ -1,0 +1,31 @@
+{
+  "parent": "alexsbutchery:where_it_lies",
+  "criteria": {
+    "worm_food": {
+      "conditions": {
+        "action": "cut_3",
+        "mob": "void_worm"
+      },
+      "trigger": "alexsbutchery:butchering"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexsbutchery.worm_food.description"
+    },
+    "frame": "challenge",
+    "icon": {
+      "count": 1,
+      "id": "alexsbutchery:void_worm_carcass"
+    },
+    "title": {
+      "translate": "advancements.alexsbutchery.worm_food.title"
+    }
+  },
+  "requirements": [
+    [
+      "worm_food"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

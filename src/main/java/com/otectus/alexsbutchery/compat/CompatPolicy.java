@@ -22,6 +22,10 @@ public record CompatPolicy(boolean preferExternal, List<String> providerPriority
     }
 
     public static CompatPolicy fromConfig() {
+        ServerConfig.PROVIDER_PRIORITY.clearCache();
+        ServerConfig.DISABLED_PROVIDERS.clearCache();
+        ServerConfig.PREFER_EXTERNAL_PRODUCTS.clearCache();
+        ServerConfig.RESOLVE_KNOWN_RECIPE_CONFLICTS.clearCache();
         List<String> priority = new ArrayList<>();
         for (Object o : ServerConfig.PROVIDER_PRIORITY.get()) priority.add(String.valueOf(o).trim());
         Set<String> disabled = new LinkedHashSet<>();

@@ -7,18 +7,17 @@ import com.otectus.alexsbutchery.compat.profile.ProfileLoader;
 import com.otectus.alexsbutchery.compat.profile.ProfileSet;
 import com.otectus.alexsbutchery.config.ServerConfig;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.TagsUpdatedEvent;
-import net.minecraftforge.event.server.ServerAboutToStartEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.config.ModConfigEvent;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -26,14 +25,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The compatibility rules' lifecycle on a server. The settings are read when the server is about to start; the rules
- * are built when it starts (registries, tags, recipes and loot tables loaded, worlds created, no player yet) and rebuilt
- * after every successful data reload, before the reload's tags and recipes are sent to players. A reload whose profile
- * files are malformed is rejected as a whole: the server keeps the profiles it had (or, at first start, uses the native
- * drops) and says so. Clients are sent the resulting view on login and after each reload, ahead of the recipe and tag
- * packets their recipe viewers rebuild from.
+ * The compatibility rules' lifecycle on a server.
  */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID)
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID)
 public final class CompatEvents {
     @Nullable private static MinecraftServer server;
     private static CompatPolicy policy = CompatPolicy.DEFAULTS;
@@ -81,23 +75,17 @@ public final class CompatEvents {
     public static void onDatapackSync(OnDatapackSyncEvent event) {
         CompatState state = CompatState.get(event.getPlayerList().getServer());
         if (state == null) return;
-        for (ServerPlayer player : event.getPlayers()) CompatNetwork.send(player, state.view());
+        event.getRelevantPlayers().forEach(player -> CompatNetwork.send(player, state.view()));
     }
 
-    /** The settings this server started with (restart-required, see {@link CompatPolicy}). */
     public static CompatPolicy policy() {
         return policy;
     }
 
-    /** Rebuilds and publishes the rules from the server's current resources. */
     public static CompatState rebuild(MinecraftServer server, String cause) {
         return rebuild(server, ProfileLoader.loaded(server.getServerResources().managers()), cause);
     }
 
-    /**
-     * Rebuilds and publishes the rules from {@code loaded} (null: the reload listener did not run). A malformed set is
-     * rejected as a whole and the last valid one used instead; tests pass sets here to exercise exactly that path.
-     */
     public static CompatState rebuild(MinecraftServer server, @Nullable ProfileSet loaded, String cause) {
         List<Diagnostic> carried = new ArrayList<>();
         ProfileSet use;
@@ -161,8 +149,7 @@ public final class CompatEvents {
         return String.join(" > ", links);
     }
 
-    /** Compatibility settings edited while the server runs wait for the restart; this says so instead of half-applying. */
-    @Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+    @EventBusSubscriber(modid = AlexsButchery.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
     public static final class ConfigWatch {
         @SubscribeEvent
         public static void onConfigReloading(ModConfigEvent.Reloading event) {

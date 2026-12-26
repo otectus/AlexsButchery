@@ -14,11 +14,11 @@ import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -156,15 +156,19 @@ public final class AlexsButcheryJeiPlugin implements IModPlugin {
     private static List<ItemStack> stacks(List<ResourceLocation> ids, int count) {
         List<ItemStack> out = new ArrayList<>();
         for (ResourceLocation id : ids) {
-            Item item = ForgeRegistries.ITEMS.getValue(id);
+            if (!BuiltInRegistries.ITEM.containsKey(id)) continue;
+            Item item = BuiltInRegistries.ITEM.get(id);
             if (item == null || item == Items.AIR) continue;
-            out.add(new ItemStack(item, Math.max(1, Math.min(count, item.getMaxStackSize(new ItemStack(item))))));
+            ItemStack probe = new ItemStack(item);
+            out.add(new ItemStack(item, Math.max(1, Math.min(count, probe.getMaxStackSize()))));
         }
         return out;
     }
 
     private static ItemStack butchery(String path) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("butchery", path));
-        return item == null ? ItemStack.EMPTY : new ItemStack(item);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("butchery", path);
+        if (!BuiltInRegistries.ITEM.containsKey(id)) return ItemStack.EMPTY;
+        Item item = BuiltInRegistries.ITEM.get(id);
+        return item == null || item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
     }
 }

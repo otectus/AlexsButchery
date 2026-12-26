@@ -11,8 +11,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.function.Consumer;
-
 /** A carcass, head or trophy item, drawn in hand and in inventories with the mob's own model. */
 public class MobBlockItem extends BlockItem {
     private static final ThreadLocal<PlacementCapture> PLACEMENT_CAPTURE = new ThreadLocal<>();
@@ -32,7 +30,7 @@ public class MobBlockItem extends BlockItem {
     }
 
     /**
-     * Captures the exact block entity created inside Forge's item-placement transaction, before its EntityPlaceEvent
+     * Captures the exact block entity created inside NeoForge's item-placement transaction, before its EntityPlaceEvent
      * callbacks run. Hanging uses the retained instance as rollback ownership; a callback's replacement is never ours.
      */
     public static PlacementCapture capturePlacement(Level level, BlockPos pos) {
@@ -68,11 +66,5 @@ public class MobBlockItem extends BlockItem {
             this.pos = pos.immutable();
             this.previous = previous;
         }
-    }
-
-    @Override
-    public void initializeClient(Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
-        // Only ever called on the client; the holder class is loaded lazily here and nowhere else.
-        consumer.accept(com.otectus.alexsbutchery.client.render.MobItemClientExtensions.INSTANCE);
     }
 }

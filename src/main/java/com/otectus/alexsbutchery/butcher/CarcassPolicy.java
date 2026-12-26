@@ -112,14 +112,17 @@ public final class CarcassPolicy {
         }
     }
 
-    /** Rebuilds from the current Forge SERVER config. Forge loads and synchronizes that config per save/world. */
+    /** Rebuilds from the current NeoForge SERVER config. NeoForge loads and synchronizes that config per save/world. */
     public static void reloadFromConfig() {
         try {
+            ServerConfig.DEATH_SPAWN_MODE.clearCache();
+            ServerConfig.DEATH_SPAWN_OVERRIDES.clearCache();
+            ServerConfig.GROUND_BLEEDING_MOBS.clearCache();
             current = resolve(ServerConfig.DEATH_SPAWN_MODE.get(), ServerConfig.DEATH_SPAWN_OVERRIDES.get(),
                     ServerConfig.GROUND_BLEEDING_MOBS.get(), message -> AlexsButchery.LOGGER.warn("Carcass policy: {}", message));
             authoritativeSnapshot = false;
         } catch (IllegalStateException notLoadedYet) {
-            // The static legacy policy remains valid until Forge finishes loading the world's SERVER config.
+            // The static legacy policy remains valid until NeoForge finishes loading the world's SERVER config.
             AlexsButchery.LOGGER.debug("Carcass policy config is not loaded yet", notLoadedYet);
         }
     }

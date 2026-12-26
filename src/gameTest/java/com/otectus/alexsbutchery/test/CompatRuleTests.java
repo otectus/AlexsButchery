@@ -15,14 +15,17 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.world.item.Items;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,11 +41,10 @@ import static com.otectus.alexsbutchery.test.CompatTestSupport.state;
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompatRuleTests {
-    private static final ResourceLocation BISON = new ResourceLocation("alexsmobs:bison");
-    private static final ResourceLocation CROCODILE = new ResourceLocation("alexsmobs:crocodile");
-    private static final ResourceLocation KOMODO = new ResourceLocation("alexsmobs:komodo_dragon");
+    private static final ResourceLocation BISON = ResourceLocation.parse("alexsmobs:bison");
+    private static final ResourceLocation CROCODILE = ResourceLocation.parse("alexsmobs:crocodile");
+    private static final ResourceLocation KOMODO = ResourceLocation.parse("alexsmobs:komodo_dragon");
 
-    /** The shipped profile files are exactly the built-in table, parse cleanly, and are active only with their mods. */
     @GameTest(template = "empty")
     public static void builtInProfilesLoadExactly(GameTestHelper h) {
         ProfileSet loaded = loadedProfiles(h);
@@ -64,7 +66,6 @@ public final class CompatRuleTests {
         h.succeed();
     }
 
-    /** Every mapping's item exists for the installed addons, and every group at every stage ends in its native drops. */
     @GameTest(template = "empty")
     public static void everyDeclaredMappingResolves(GameTestHelper h) {
         CompatState state = state(h);
@@ -76,7 +77,7 @@ public final class CompatRuleTests {
                     for (CompatState.Choice c : r.chain()) {
                         if (!(c instanceof CompatState.Provided p)) continue;
                         h.assertTrue(ModList.get().isLoaded(p.provider()), p.provider() + " active only when installed");
-                        if (p.item() != null) h.assertTrue(p.item() != net.minecraft.world.item.Items.AIR, "a real item for " + def.id());
+                        if (p.item() != null) h.assertTrue(p.item() != Items.AIR, "a real item for " + def.id());
                         else h.assertTrue(p.variantItems().size() == p.spec().variants().items().size(), "every variant resolved for " + def.id());
                     }
                 }
@@ -92,7 +93,6 @@ public final class CompatRuleTests {
         h.succeed();
     }
 
-    /** The server order, a reversed order, a disabled provider and native mode each choose as documented. */
     @GameTest(template = "empty")
     public static void providerOrderAndModes(GameTestHelper h) {
         CompatPolicy base = state(h).policy();
@@ -113,15 +113,13 @@ public final class CompatRuleTests {
         h.succeed();
     }
 
-    /** Selection files, an explicit disable, ambiguous rules and a third-party provider, as the schema guide documents them. */
     @GameTest(template = "empty")
     public static void packFilesOverrideAsDocumented(GameTestHelper h) {
         Map<ResourceLocation, String> files = new LinkedHashMap<>();
         ProfileSet base = loadedProfiles(h);
-        // Select Alex's Delight for bison, keep native crocodile, and add a third-party komodo provider.
-        files.put(new ResourceLocation("pack:select_ad_bison"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"groups\":[\"meat\"],\"provider_priority\":[\"alexsdelight\"]}");
-        files.put(new ResourceLocation("pack:native_crocodile"), "{\"schema_version\":1,\"entity\":\"alexsmobs:crocodile\",\"provider_priority\":[\"native\"]}");
-        files.put(new ResourceLocation("pack:komodo_meat"), "{\"schema_version\":1,\"entity\":\"alexsmobs:komodo_dragon\",\"provider\":\"examplefood\","
+        files.put(ResourceLocation.parse("pack:select_ad_bison"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"groups\":[\"meat\"],\"provider_priority\":[\"alexsdelight\"]}");
+        files.put(ResourceLocation.parse("pack:native_crocodile"), "{\"schema_version\":1,\"entity\":\"alexsmobs:crocodile\",\"provider_priority\":[\"native\"]}");
+        files.put(ResourceLocation.parse("pack:komodo_meat"), "{\"schema_version\":1,\"entity\":\"alexsmobs:komodo_dragon\",\"provider\":\"examplefood\","
                 + "\"required_mods\":[\"minecraft\"],\"groups\":{\"meat\":{\"item\":\"minecraft:mutton\",\"count_mode\":\"native_group\","
                 + "\"death_equivalents\":[\"minecraft:mutton\",\"minecraft:cooked_mutton\"]}}}");
         ProfileSet set = merge(base, ProfileLoader.parse(files, Map.of()));
@@ -130,34 +128,31 @@ public final class CompatRuleTests {
         h.assertTrue(bison.equals(ad() ? AD : amd() ? AMD : "native"), "selection puts Alex's Delight first for bison, then the server order: " + bison);
         h.assertTrue(provider(rules, CROCODILE, "meat", MobDef.CUT_2).equals("native"), "\"native\" first keeps native crocodile meat");
         h.assertTrue(provider(rules, KOMODO, "meat", MobDef.CUT_1).equals("examplefood"), "an unlisted provider alone is used after the listed ones");
-        h.assertTrue(rules.suppression(KOMODO).contains(net.minecraft.world.item.Items.MUTTON), "and its death equivalents are removed at a carcass kill");
-        h.assertTrue(rules.suppression(KOMODO).contains(net.minecraft.world.item.Items.COOKED_MUTTON), "raw and cooked");
+        h.assertTrue(rules.suppression(KOMODO).contains(Items.MUTTON), "and its death equivalents are removed at a carcass kill");
+        h.assertTrue(rules.suppression(KOMODO).contains(Items.COOKED_MUTTON), "raw and cooked");
 
-        // A disable file replacing a built-in profile's id removes it, whatever the server order says.
         Map<ResourceLocation, String> disable = Map.of(CompatDefs.profileId(AMD, "grizzly_bear"), "{\"schema_version\":1,\"disabled\":true}");
         ProfileSet disabled = merge(base, ProfileLoader.parse(disable, Map.of()));
         h.assertTrue(!disabled.profiles().containsKey(CompatDefs.profileId(AMD, "grizzly_bear")), "the disabled id has no profile");
         CompatState withoutBear = CompatTestSupport.with(h, disabled, state(h).policy());
-        h.assertTrue(provider(withoutBear, new ResourceLocation("alexsmobs:grizzly_bear"), "meat", MobDef.CUT_1).equals("native"),
+        h.assertTrue(provider(withoutBear, ResourceLocation.parse("alexsmobs:grizzly_bear"), "meat", MobDef.CUT_1).equals("native"),
                 "a disabled profile leaves native bear meat");
-        h.assertTrue(provider(withoutBear, new ResourceLocation("alexsmobs:dropbear"), "meat", MobDef.CUT_1).equals(amd() ? AMD : "native"),
+        h.assertTrue(provider(withoutBear, ResourceLocation.parse("alexsmobs:dropbear"), "meat", MobDef.CUT_1).equals(amd() ? AMD : "native"),
                 "other bears keep their own profiles");
 
-        // Two profiles for the same provider and creature, or two unlisted providers, are ambiguous: neither is used.
         Map<ResourceLocation, String> clash = new LinkedHashMap<>();
-        clash.put(new ResourceLocation("pack:komodo_a"), komodo("one", "minecraft:mutton"));
-        clash.put(new ResourceLocation("pack:komodo_b"), komodo("two", "minecraft:porkchop"));
+        clash.put(ResourceLocation.parse("pack:komodo_a"), komodo("one", "minecraft:mutton"));
+        clash.put(ResourceLocation.parse("pack:komodo_b"), komodo("two", "minecraft:porkchop"));
         CompatState ambiguous = CompatTestSupport.with(h, merge(base, ProfileLoader.parse(clash, Map.of())), state(h).policy());
         h.assertTrue(provider(ambiguous, KOMODO, "meat", MobDef.CUT_1).equals("native"), "two unlisted providers at one priority: native");
         h.assertTrue(ambiguous.count(CompatState.Severity.ERROR) > 0, "and an error says why");
         Map<ResourceLocation, String> twin = new LinkedHashMap<>();
-        twin.put(new ResourceLocation("pack:komodo_a"), komodo("one", "minecraft:mutton"));
-        twin.put(new ResourceLocation("pack:komodo_c"), komodo("one", "minecraft:porkchop"));
+        twin.put(ResourceLocation.parse("pack:komodo_a"), komodo("one", "minecraft:mutton"));
+        twin.put(ResourceLocation.parse("pack:komodo_c"), komodo("one", "minecraft:porkchop"));
         CompatState twins = CompatTestSupport.with(h, merge(base, ProfileLoader.parse(twin, Map.of())), state(h).policy().withPriority(List.of("one")));
         h.assertTrue(provider(twins, KOMODO, "meat", MobDef.CUT_1).equals("native"), "two files for one provider and creature: native");
 
-        // A missing item in an active profile invalidates only that profile, with the resource, creature and item named.
-        Map<ResourceLocation, String> broken = Map.of(new ResourceLocation("pack:komodo_missing"), komodo("ghost", "minecraft:not_an_item"));
+        Map<ResourceLocation, String> broken = Map.of(ResourceLocation.parse("pack:komodo_missing"), komodo("ghost", "minecraft:not_an_item"));
         CompatState missing = CompatTestSupport.with(h, merge(base, ProfileLoader.parse(broken, Map.of())), state(h).policy());
         h.assertTrue(provider(missing, KOMODO, "meat", MobDef.CUT_1).equals("native"), "a missing item falls back to native");
         h.assertTrue(missing.diagnostics().stream().anyMatch(d -> d.severity() == CompatState.Severity.ERROR && d.source().equals("pack:komodo_missing")
@@ -165,17 +160,16 @@ public final class CompatRuleTests {
         h.succeed();
     }
 
-    /** Malformed files are errors with their path; a reload with any of them keeps the previous rules intact. */
     @GameTest(template = "empty")
     public static void malformedReloadKeepsTheLastValidRules(GameTestHelper h) {
         Map<ResourceLocation, String> bad = new LinkedHashMap<>();
-        bad.put(new ResourceLocation("pack:syntax"), "{\"schema_version\":1,");
-        bad.put(new ResourceLocation("pack:unknown_key"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
+        bad.put(ResourceLocation.parse("pack:syntax"), "{\"schema_version\":1,");
+        bad.put(ResourceLocation.parse("pack:unknown_key"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
                 + "{\"item\":\"minecraft:beef\",\"count_mode\":\"native_group\",\"count\":2}}}");
-        bad.put(new ResourceLocation("pack:bad_stage"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
+        bad.put(ResourceLocation.parse("pack:bad_stage"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
                 + "{\"item\":\"minecraft:beef\",\"count_mode\":\"per_stage\",\"counts\":{\"cut_9\":2}}}}");
-        bad.put(new ResourceLocation("pack:bad_version"), "{\"schema_version\":2,\"disabled\":true}");
-        bad.put(new ResourceLocation("pack:bad_range"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
+        bad.put(ResourceLocation.parse("pack:bad_version"), "{\"schema_version\":2,\"disabled\":true}");
+        bad.put(ResourceLocation.parse("pack:bad_range"), "{\"schema_version\":1,\"entity\":\"alexsmobs:bison\",\"provider\":\"x\",\"groups\":{\"meat\":"
                 + "{\"item\":\"minecraft:beef\",\"count_mode\":\"per_stage\",\"counts\":{\"cut_1\":{\"min\":3,\"max\":1}}}}}");
         ProfileSet parsed = ProfileLoader.parse(bad, Map.of());
         h.assertTrue(parsed.errors().size() == 5, "each malformed file is an error: " + parsed.errors());
@@ -196,7 +190,6 @@ public final class CompatRuleTests {
         h.succeed();
     }
 
-    /** The datapack examples documented in docs/compat-profiles.md parse with the real parser and do what they say. */
     @GameTest(template = "empty")
     public static void documentedExamplesWork(GameTestHelper h) {
         Map<String, String> examples = Map.of(
@@ -211,7 +204,7 @@ public final class CompatRuleTests {
             String file = example.getValue();
             String ns = file.split("/")[1];
             String rel = file.substring(file.indexOf("compat_profiles/") + "compat_profiles/".length(), file.length() - ".json".length());
-            ProfileSet parsed = ProfileLoader.parse(Map.of(new ResourceLocation(ns, rel), json), Map.of());
+            ProfileSet parsed = ProfileLoader.parse(Map.of(ResourceLocation.fromNamespaceAndPath(ns, rel), json), Map.of());
             h.assertTrue(!parsed.malformed(), example.getKey() + " parses: " + parsed.errors());
             CompatState rules = CompatTestSupport.with(h, merge(base, parsed), state(h).policy());
             switch (example.getKey()) {
@@ -219,18 +212,18 @@ public final class CompatRuleTests {
                 case "keep_native_crocodile" -> h.assertTrue(provider(rules, CROCODILE, "meat", MobDef.CUT_1).equals("native"), example.getKey());
                 case "third_party_komodo" -> h.assertTrue(provider(rules, KOMODO, "meat", MobDef.CUT_1).equals("native"),
                         "the example's provider mod is not installed, so native: " + provider(rules, KOMODO, "meat", MobDef.CUT_1));
-                case "disable_grizzly" -> h.assertTrue(provider(rules, new ResourceLocation("alexsmobs:grizzly_bear"), "meat", MobDef.CUT_1).equals("native"), example.getKey());
+                case "disable_grizzly" -> h.assertTrue(provider(rules, ResourceLocation.parse("alexsmobs:grizzly_bear"), "meat", MobDef.CUT_1).equals("native"), example.getKey());
                 default -> throw new GameTestAssertException(example.getKey());
             }
         }
-        // The stage-table example is an ordinary loot table: it parses and contains no compat_yield entry.
-        String table = read("/compat-examples/plain_stage_table/data/alexsbutchery/loot_tables/carcass/crocodile/cut_1.json");
+        String tablePath = CompatRuleTests.class.getResource("/compat-examples/plain_stage_table/data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json") != null
+                ? "/compat-examples/plain_stage_table/data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json"
+                : "/compat-examples/plain_stage_table/data/alexsbutchery/loot_tables/carcass/crocodile/cut_1.json";
+        String table = read(tablePath);
         var parsedTable = CompatYieldTests.table(h, table);
         h.assertTrue(parsedTable != null && !table.contains("compat_yield"), "the plain stage table example is a plain loot table");
         h.succeed();
     }
-
-    // ---- helpers -------------------------------------------------------------------------------------------------
 
     private static String komodo(String provider, String item) {
         return "{\"schema_version\":1,\"entity\":\"alexsmobs:komodo_dragon\",\"provider\":\"" + provider + "\",\"groups\":{\"meat\":"
@@ -242,11 +235,10 @@ public final class CompatRuleTests {
         return first instanceof CompatState.Provided p ? p.provider() : "native";
     }
 
-    /** {@code extra} files layered over {@code base}, as a higher-priority pack: same ids replace, disables remove. */
     static ProfileSet merge(ProfileSet base, ProfileSet extra) {
         Map<ResourceLocation, CompatProfile> profiles = new LinkedHashMap<>(base.profiles());
         var selections = new LinkedHashMap<>(base.selections());
-        var disabled = new java.util.LinkedHashSet<>(base.disabled());
+        var disabled = new LinkedHashSet<>(base.disabled());
         for (ResourceLocation id : extra.profiles().keySet()) { selections.remove(id); disabled.remove(id); }
         for (ResourceLocation id : extra.selections().keySet()) { profiles.remove(id); disabled.remove(id); }
         for (ResourceLocation id : extra.disabled()) { profiles.remove(id); selections.remove(id); }
@@ -255,7 +247,7 @@ public final class CompatRuleTests {
         disabled.addAll(extra.disabled());
         var sources = new LinkedHashMap<>(base.sources());
         sources.putAll(extra.sources());
-        var errors = new java.util.ArrayList<>(base.errors());
+        var errors = new ArrayList<>(base.errors());
         errors.addAll(extra.errors());
         return new ProfileSet(profiles, selections, disabled, sources, errors);
     }

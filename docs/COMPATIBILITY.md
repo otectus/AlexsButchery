@@ -1,24 +1,28 @@
 # Compatibility
 
-Alex's Butchery is built around Forge 1.20.1 (`47.4.23+`) and Citadel (`2.6.3+`), with direct compatibility for Butchery (`5.2`, `5.3`, `5.3.1`), **Farmer's Delight**, **Alex's Mobs Delight (`1.1.0`)**, **Alex's Delight (`1.5`)**, **Immersive Tanning (`1.1.1+`)**, **Carry On (`2.1.2.7`, `2.1.5`, `2.1.6`)**, **JEI**, **Jade**, **Patchouli**, and the official **Butchery: Alex's Mobs Addon**.
+Alex's Butchery (`0.2.3`) is built around NeoForge 1.21.1 (`21.1.176+`), Raguto's **Alex's Mobs Unofficial Port (`1.21.1-1.22.17+`)**, and **Citadel Unofficial Port (`1.21.1-2.7.5+`)**, with direct compatibility for **Butchery (`5.3.1+`)**, **Farmer's Delight (`1.21.1-1.3.4+`)**, **Immersive Tanning (`1.4.2+`)**, **Carry On (`2.2.6.13`, `2.2.8`)**, **JEI (`19.0+`)**, **Jade (`15.0+`)**, **Patchouli (`1.21.1-93+`)**, schema-v1 cooking-addon profiles (`alexsmobsdelight`, `alexsdelight`), and the official **Butchery: Alex's Mobs Addon**.
+
+> [!WARNING]
+> Multiple unofficial `1.21.1` ports share the `alexsmobs` mod ID (for example Raguto's port vs. *Alex's Mobs Neo*). Never install two `alexsmobs` jars at once; `0.2.3` is compiled and geometry-verified against **Raguto's `1.21.1-1.22.17` + Citadel `1.21.1-2.7.5`**.
 
 ---
 
-## Butchery (`5.2`, `5.3`, `5.3.1`)
+## Butchery (`5.3.1+`)
 
 - **Shared tags & procedures**: Alex's Butchery joins Butchery's block and item tags (`#butchery:carcass`, `#butchery:small_carcass`, `#butchery:drained_carcass`, `#butchery:cleaver_only_hint`, `#butchery:carcass_no_states`, `#butchery:heads`, `#butchery:scrappable`, `#butchery:weighted_carcass_l`, `#butchery:weighted_carcass_ll`, `#butchery:skins`, `#butchery:head_mount`, `#butchery:raw_meat`, `#butchery:meat`), uses Butchery's 50 mB blood grate fills, drip particles, puddles, and organs tables, and grants Butchery's advancement chain (`firstcarcass`, `hangingaround`, `step_toward_leather`, `seasonedtoperfection`, `splish_splash`).
-- **Instant Bleeding parity**: Calls Butchery's 50 mB `fillGrate` procedure once per owed fill (giving `250`, `1,000`, or `2,000 mB` identically across Butchery 5.2 and 5.3+, rather than Butchery's inconsistent instant-fill procedures).
+- **Weapon & enchantment parity**: Supports both `butchery:butcherstouch` and Butchery `5.3.1`'s ranged `butchery:hunter` enchantment via `1.21.1` data-driven enchantment holders when `Only Cleavers Drop Carcasses` is enabled.
+- **Instant Bleeding parity**: Calls Butchery's 50 mB `fillGrate` procedure once per owed fill (giving `250`, `1,000`, or `2,000 mB` identically to timed bleeding).
 - **Skin Rack**: Hanging one of Alex's Butchery's 32 skins swaps Butchery's empty rack for `alexsbutchery:skin_rack`, reusing Butchery's rack models and restoring Butchery's empty rack once leather or the raw skin is removed.
-- **Taxidermy Table note**: `TaxidermyResultMixin` copies `MobData` from the head in slot 1 onto the output trophy. Note that Butchery's own taxidermy table exposes all slots to hoppers underneath (pulling ingredients out before finishing—an upstream Butchery behavior).
-- **Butchery 5.3 native quirks**: Butchery 5.3 itself no longer calls bleeding handlers for its own Piglin Brute corpses and Brown Horse carcasses; Alex's Butchery's Jade integration detects this and offers no misleading step for those two blocks on 5.3.
+- **Taxidermy Table note**: `TaxidermyResultMixin` copies `MobData` (`DataComponents.BLOCK_ENTITY_DATA`) from the head in slot 1 onto the output trophy. Note that Butchery's own taxidermy table exposes all slots to hoppers underneath (pulling ingredients out before finishing—an upstream Butchery behavior).
+- **Butchery 5.3.1 native quirks**: Butchery 5.3.1 itself no longer calls bleeding handlers for its own Piglin Brute corpses and Brown Horse carcasses; Alex's Butchery's Jade integration detects this and offers no misleading step for those two blocks.
 
 ---
 
-## Farmer's Delight (`1.20.1-1.3.4`)
+## Farmer's Delight (`1.21.1-1.3.4+`)
 
 ### Cutting Board Recipes (`alexsbutchery:farmersdelight/cutting/*`)
 
-Loaded conditionally when `farmersdelight` is present (`#forge:tools/knives`):
+Loaded conditionally when `farmersdelight` is present (`neoforge:mod_loaded`, tool tag `#c:tools/knife`):
 
 | Raw Input (`alexsbutchery:...`) | Output | Count |
 |---|---|---|
@@ -30,15 +34,14 @@ Loaded conditionally when `farmersdelight` is present (`#forge:tools/knives`):
 
 ### Knives as Kill Weapons
 
-- In **Butchery 5.2**: `#farmersdelight:tools/knives` are treated as cleavers and always drop carcasses.
-- In **Butchery 5.3+**: Knives drop carcasses only when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` (defaults to `false`).
+- In **Butchery 5.3.1+**: `#farmersdelight:tools/knives` drop carcasses only when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` (defaults to `false`).
 
 ---
 
-## Cooking Addons: Alex's Mobs Delight (`1.1.0`) & Alex's Delight (`1.5`)
+## Cooking Addons (`compat_profiles`: `alexsmobsdelight` & `alexsdelight`)
 
-> [!IMPORTANT]
-> **Alex's Delight `1.6`** targets NeoForge 1.21.1 and is **not supported** on 1.20.1 Forge. Other food mods are untouched unless a datapack profile adds them.
+> [!NOTE]
+> Built-in `compat_profiles` ship inside the NeoForge `1.21.1` jar and activate automatically whenever a matching `1.21.1` provider mod (`alexsmobsdelight` or `alexsdelight`) is installed and registers the referenced items. Missing items or uninstalled providers are safely inactive; other food mods can be added via datapack profiles.
 
 When either addon is installed (`compat.preferExternalProducts = true`), carcasses yield that addon's own items directly inside the stage loot tables (`alexsbutchery:compat_yield`). Hides, pelts, scutes, fat, hooves, bones, heads, and Butchery organs are unchanged.
 
@@ -66,7 +69,7 @@ When either addon is installed (`compat.preferExternalProducts = true`), carcass
 
 ### Double-Drop Suppression (`replaceMobDrops`)
 
-When `replaceMobDrops = true`, carcass kills remove both native replaced drops (still in `#alexsbutchery:replaced_by_carcass`) and the `death_equivalents` of every active profile for that species—including cooked versions from burning deaths and extra rolls such as Alex's Mobs Delight's Dimensional Slicer. Specialty drops (crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, effect-holding seagulls, eggs) and **any stack with NBT data** are preserved.
+When `replaceMobDrops = true`, carcass kills remove both native replaced drops (still in `#alexsbutchery:replaced_by_carcass`) and the `death_equivalents` of every active profile for that species—including cooked versions from burning deaths and extra rolls such as Alex's Mobs Delight's Dimensional Slicer. Specialty drops (crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, effect-holding seagulls, eggs) and **any stack with non-default item components** are preserved.
 
 ### One-Way 1:1 Crafting Conversions
 
@@ -74,7 +77,7 @@ For stacks harvested before installing a cooking addon, **14 shapeless 1:1 conve
 - **Into Alex's Mobs Delight**: `raw_bear_meat` / `cooked_bear_meat`, `raw_froststalker_meat` / `cooked_froststalker_meat`, `raw_tusklin_meat` / `cooked_tusklin_meat`, `raw_seal_meat` → `seal_meat`, `cooked_seal_meat`, `raw_whale_meat` → `whale_meat`, `cooked_whale_meat`, `terrapin_shell`, `snapping_turtle_shell` → `alligator_snapping_turtle_shell`.
 - **Into Alex's Delight**: `raw_bunfungus_meat` → `raw_bunfungus`, `cooked_bunfungus_meat` → `cooked_bunfungus`.
 
-Shared meats (`raw_reptile_meat`, `raw_game_bird`, Butchery steaks, `raw_mantis_shrimp_tail`) cannot convert because a loose stack no longer identifies its creature. Conversion ingredients use `forge:nbt` so stacks carrying custom item NBT are never accidentally stripped.
+Shared meats (`raw_reptile_meat`, `raw_game_bird`, Butchery steaks, `raw_mantis_shrimp_tail`) cannot convert because a loose stack no longer identifies its creature. Conversion ingredients use `neoforge:components` (`strict: true`, empty components) so stacks carrying custom names, lore, or `minecraft:custom_data` are never accidentally stripped.
 
 ### Equal-Cut Tag Joins & Dual-Addon Conflict Resolution
 
@@ -100,30 +103,30 @@ When both addons are installed and `compat.resolveKnownRecipeConflicts = true`, 
 
 ---
 
-## Immersive Tanning (`1.1.1+`)
+## Immersive Tanning (`1.4.2+`)
 
-- **Hide Mounting (`alexsbutchery:immersive_tanning/hide_mounting_<size>`)**: Conditional `immersive_tanning:hide_mounting` recipes automatically group all 32 Alex's Butchery skins, pelts, and hides into `small` (6), `medium` (17), and `large` (9) raw hides for Immersive Tanning's racks.
+- **Hide Mounting (`alexsbutchery:immersive_tanning/hide_mounting_<size>`)**: Conditional `immersive_tanning:hide_mounting` recipes (`neoforge:mod_loaded`) automatically group all 32 Alex's Butchery skins, pelts, and hides into `small` (6), `medium` (17), and `large` (9) raw hides for Immersive Tanning's racks.
 - **Skin Rack Drop Safety**: Alex's Butchery's `SkinRackBlock` drops its held skin or leather directly from container contents (`getDrops`) rather than its block loot table, preventing global loot modifiers (such as Immersive Tanning's *Binding Leather*) from altering skins when the rack is broken or emptied by hand.
 
 ---
 
-## Carry On (`2.1.2.7`, `2.1.5`, `2.1.6`)
+## Carry On (`2.2.6.13`, `2.2.8`)
 
-- **Verified adapter contracts & safe fallback**: On the physical client, `CarryOnGate` inspects Carry On's installed version and verifies target bytecode descriptors via ASM before any mixin is applied—selecting `2.1.2.7-baked-model` for Carry On `2.1.2.7` or `2.1.5-render-block` for Carry On `2.1.5` and `2.1.6`. If an unrecognized or incompatible future Carry On release changes those internal render signatures, the custom visual adapter disables itself cleanly before transformation, logs one warning, and falls back to Carry On's native block rendering so the game still boots and carries blocks normally.
+- **Verified adapter contracts & safe fallback**: On the physical client, `CarryOnGate` inspects Carry On's installed NeoForge `1.21.1` version and verifies target bytecode descriptors via ASM before any mixin is applied—selecting `2.2.6-baked-model` for Carry On `2.2.6.13` (mod metadata `2.2.6`) or `2.2.8-render-block` for Carry On `2.2.7`–`2.2.8` (`drawThirdPerson(float, Matrix4f)`). If an unrecognized or incompatible future Carry On release changes those internal render signatures, the custom visual adapter disables itself cleanly before transformation, logs one warning, and falls back to Carry On's native block rendering so the game still boots and carries blocks normally.
 - **Optional client presentation**: When an adapter is active and `carryOnPresentation = true`, carrying a carcass block uses a measured body grip (`carry_first_person` / `carry_third_person`), preserving saved appearance (`MobData`), cut stages, and skeletons without ticking world models. Explicit Carry On model overrides or replacement render scripts take precedence, and `/alexsbutchery compat status` reports the installed Carry On version, adapter gate state, and active client setting.
-- **Server-side preservation**: Carrying preserves `MobData` and paused bleeding/acid progress across `2.1.2.7` and `2.1.5+` (`CarryOnDataCapability`). If a hook-required carcass is carried mid-bleed and placed on the floor without a hook or rope above it, bleeding pauses cleanly until re-hung without losing or resetting progress.
+- **Server-side preservation**: Carrying preserves `MobData` and paused bleeding/acid progress across `2.2.6.13` and `2.2.8`. If a hook-required carcass is carried mid-bleed and placed on the floor without a hook or rope above it, bleeding pauses cleanly until re-hung without losing or resetting progress.
 
 ---
 
 ## JEI, Jade & Patchouli
 
-- **JEI (`15.0+`)**: Registers the **Butchering** category (`alexsbutchery:butchering`) using Butchery's hook, cleaver, and skinning knife as catalysts. Recipes are built from the server-synced `CompatView` on login and `/reload`, cleared on disconnect, and show exact count ranges, chances, active providers, variant branches (`Variant`), `"Carcasses no variant above matches"` fallback, and `"Server-defined"` warnings when datapacks replace stage tables completely. Creative tabs (`Butchery Carcasses`, `Butchery Blocks`, `Butchery Food`, `Butchery Items`) also hide native meats/shells that no creature yields on the connected server.
-- **Jade (`11.0+`)**: Four toggleable Jade providers:
+- **JEI (`19.0+`)**: Registers the **Butchering** category (`alexsbutchery:butchering`) using Butchery's hook, cleaver, and skinning knife as catalysts. Recipes are built from the server-synced `CompatView` on login and `/reload`, cleared on disconnect, and show exact count ranges, chances, active providers, variant branches (`Variant`), `"Carcasses no variant above matches"` fallback, and `"Server-defined"` warnings when datapacks replace stage tables completely. Creative tabs (`Butchery Carcasses`, `Butchery Blocks`, `Butchery Food`, `Butchery Items`) also hide native meats/shells that no creature yields on the connected server.
+- **Jade (`15.0+`)**: Four toggleable Jade providers:
   - `alexsbutchery:carcass`: Next step & tool, progress (`X of Y steps`), hang-to-bleed prompt, bleeding `%`, acid dissolving `%`, acid bottle hint, and active cooking addon per drop group.
   - `alexsbutchery:skin_rack`: Hung skin name, next step (`salt` / `wet sponge`), curing `%`, or `Cured: take the leather`.
-  - `alexsbutchery:butchery_carcass`: Recorded step-by-step guidance for **167 native Butchery carcasses and corpses** across Butchery `5.2` and `5.3`/`5.3.1` (leaving player corpses to Butchery's own tooltip).
-  - `alexsbutchery:butchery_skin_rack`: Hung skin name, next step, and curing status (percentage on Butchery `5.3+`, `"Curing..."` on `5.2`) for Butchery's own skin rack.
-- **Patchouli**: Adds the **Alex's Mobs** category (`butchery:alexsbutchery`, 11 entries including rug crafting grids and *Cooking Addons*) to Butchery's *Butcher's Guide*.
+  - `alexsbutchery:butchery_carcass`: Recorded step-by-step guidance for **167 native Butchery carcasses and corpses** on Butchery `5.3.1` (leaving player corpses to Butchery's own tooltip).
+  - `alexsbutchery:butchery_skin_rack`: Hung skin name, next step, and curing percentage for Butchery `5.3.1`'s own skin rack.
+- **Patchouli (`1.21.1-93-NEOFORGE`)**: Adds the **Alex's Mobs** category (`butchery:alexsbutchery`, 11 entries including rug crafting grids and *Cooking Addons*) to Butchery's *Butcher's Guide*.
 
 ---
 

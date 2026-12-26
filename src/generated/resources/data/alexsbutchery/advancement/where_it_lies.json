@@ -1,0 +1,30 @@
+{
+  "parent": "alexsbutchery:wild_game",
+  "criteria": {
+    "where_it_lies": {
+      "conditions": {
+        "action": "bleed",
+        "floor": true
+      },
+      "trigger": "alexsbutchery:butchering"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexsbutchery.where_it_lies.description"
+    },
+    "icon": {
+      "count": 1,
+      "id": "alexsbutchery:elephant_carcass"
+    },
+    "title": {
+      "translate": "advancements.alexsbutchery.where_it_lies.title"
+    }
+  },
+  "requirements": [
+    [
+      "where_it_lies"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

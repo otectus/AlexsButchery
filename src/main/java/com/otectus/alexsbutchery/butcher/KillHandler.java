@@ -22,10 +22,10 @@ import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -38,17 +38,8 @@ import java.util.Set;
  * Delight's knives subject to Butchery's own option for them. Unlike Butchery, which deletes vanilla drops one tick
  * later with a command, the drops the carcass yields are removed from the event itself; everything else the mob
  * drops is kept. Nothing changes unless the carcass is actually created.
- *
- * <p>Runs in the event's last phase ({@link EventPriority#LOWEST}): other mods' additions at the usual priority, such as
- * Alex's Mobs Delight re-rolling the death table for its Dimensional Slicer, are in the drop list by then, so an
- * ordinary meat drop the carcass stands for cannot come back after the filter. What is removed is per species
- * ({@link CompatState#suppression}): this creature's own replaced parts that are still in
- * {@code #alexsbutchery:replaced_by_carcass}, the death drops every installed cooking addon's profile declares for the
- * same product (raw, and cooked by a burning death), and items a pack added to the tag for every carcass kill. Stacks
- * carrying item data are never removed, so data-bearing rewards (Alex's Mobs Delight's effect-holding seagulls) and
- * named or enchanted loot survive; items dropped earlier by other mechanics are not touched.
  */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID)
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID)
 public final class KillHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -84,7 +75,7 @@ public final class KillHandler {
         }
     }
 
-    /** Removes the death drops the carcass stands for (see the class comment); returns what was removed. */
+    /** Removes the death drops the carcass stands for; stacks carrying custom components/data are preserved. */
     static List<ItemStack> removeRepresented(LivingDropsEvent event, MobDef def, ServerLevel level) {
         CompatState state = CompatState.get(level.getServer());
         Set<Item> species = state != null ? state.suppression(def.entity()) : Set.of();
@@ -92,7 +83,7 @@ public final class KillHandler {
         List<ItemStack> removed = new ArrayList<>();
         event.getDrops().removeIf(drop -> {
             ItemStack stack = drop.getItem();
-            if (stack.hasTag()) return false;
+            if (!stack.isComponentsPatchEmpty()) return false;
             // Without rules (never on a running server) fall back to the tag alone, as before profiles existed.
             boolean represented = state == null ? stack.is(ModTags.Items.REPLACED_BY_CARCASS) : species.contains(stack.getItem()) || global.contains(stack.getItem());
             if (represented) removed.add(stack);
@@ -102,18 +93,13 @@ public final class KillHandler {
         return removed;
     }
 
-    /** A fresh carcass item carrying the mob snapshot in its block entity tag. */
+    /** A fresh carcass item carrying the mob snapshot in its block entity data component. */
     public static ItemStack carcassStack(MobDef def, CompoundTag mobData) {
         ItemStack stack = new ItemStack(ModItems.of(def).carcass().get());
         PortableCarcass.writeMobData(stack, mobData);
         return stack;
     }
 
-    /**
-     * The lowest space straight down the mob's own loaded column that a falling block could be placed in: through air,
-     * plants, a single snow layer, fire and fluids, never through anything else. A mob standing in a partial block (slab,
-     * path, deep snow, carpet) rests on top of it. Null when nothing below can hold it.
-     */
     @Nullable
     public static BlockPos restingPlace(ServerLevel level, BlockPos start) {
         return CarcassPlacement.restingPlace(level, start);

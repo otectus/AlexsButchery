@@ -24,8 +24,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.ItemHandlerHelper;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 /**
  * Butchery's acid, for our carcasses ({@code <Mob>acidProcedure}): a bottle of sulfuric acid poured on a whole
@@ -40,11 +40,6 @@ public final class Acid {
         return block.def().hasSkeleton() && !(block instanceof SkeletonBlock) && block.stage(state) <= 1;
     }
 
-    /**
-     * The one rule for every interaction with a carcass while acid works on it: nothing else may happen to it. Checked
-     * where a click arrives ({@code AbstractCarcassBlock#use}, on both sides, from the synced clock) and again where each
-     * process starts, so a stale client or a repeated packet cannot cut, bleed or pour into a dissolving carcass.
-     */
     public static boolean dissolving(BlockGetter level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof CarcassBlockEntity carcass && carcass.isDissolving();
     }
@@ -75,19 +70,17 @@ public final class Acid {
         if (carcass.tickDissolve()) dissolve(level, pos, state, carcass);
     }
 
-    /** Butchery's bubbles, alternating between two spots on the carcass. */
     private static void fizz(ServerLevel level, BlockPos pos, int step) {
         double dx = step % 2 == 0 ? 0.5 : 0.25;
         double dy = step % 3 == 0 ? 0.55 : 0.0;
         level.sendParticles(ParticleTypes.BUBBLE_POP, pos.getX() + dx, pos.getY() + dy, pos.getZ() + dx, 20, 0.1, 0.1, 0.1, 0.1);
     }
 
-    /** Only the carcass the acid was poured on, still whole and still this block entity, becomes the skeleton. */
     private static void dissolve(Level level, BlockPos pos, BlockState state, CarcassBlockEntity carcass) {
         if (!(state.getBlock() instanceof AbstractCarcassBlock block) || level.getBlockEntity(pos) != carcass
                 || level.getBlockState(pos) != state || !canDissolve(block, state)) return;
         MobDef def = block.def();
-        RegistryObject<SkeletonBlock> skeleton = ModBlocks.of(def).skeleton();
+        DeferredHolder<Block, SkeletonBlock> skeleton = ModBlocks.of(def).skeleton();
         if (skeleton == null) return;
         CompoundTag mobData = carcass.mobData().copy();
         BlockState next = skeleton.get().defaultBlockState()

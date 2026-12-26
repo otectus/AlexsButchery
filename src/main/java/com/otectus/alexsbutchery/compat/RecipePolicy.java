@@ -2,27 +2,33 @@ package com.otectus.alexsbutchery.compat;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.def.CompatDefs;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.util.GsonHelper;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
@@ -37,46 +43,21 @@ import java.util.function.Function;
 
 /**
  * The server's recipe adjustments for the supported cooking addons, applied to the loaded recipe manager before the
- * recipe list is sent to players:
- *
- * <ul>
- *   <li>Known conflicts: Alex's Mobs Delight 1.1.0 and Alex's Delight 1.5 both cut {@code alexsmobs:kangaroo_meat},
- *   {@code alexsmobs:moose_ribs} and {@code alexsmobs:raw_catfish} on the cutting board, and both cook
- *   {@code alexsmobs:centipede_leg} in the furnace, smoker and campfire. With both installed the cutting board and the
- *   furnace would pick whichever recipe the recipe map happens to list first. The provider first in
- *   {@code compat.providerPriority} owns the shared input: the other's recipe is removed, by its known id and only if it
- *   is still exactly the recipe its addon ships (compared through the recipe's own serializer, so a pack or script that
- *   changed its tool, outputs, chances, item data or cooking is left alone and reported), and the other's product stays
- *   reachable through an alternate recipe in this mod's namespace: its cut from the owner's cut of the same size (1:1)
- *   on the cutting board, or its cooked centipede leg from the cooking pot with the same experience.</li>
- *   <li>This mod's one-way conversion recipes ({@code alexsbutchery:compat/<provider>/...}) are removed for providers
- *   disabled by {@code compat.disabledProviders}, and all of them in native mode.</li>
- * </ul>
- *
- * Every application starts from the clean recipe list captured when the recipe manager was loaded, so a reload or a
- * second application never edits an already filtered list. A conflict changes the list only as a whole: if its
- * alternate cannot be built, its id is a pack's recipe for something else, or it would loop back through other
- * single-ingredient recipes, both recipes stay and the conflict is reported unresolved. The published list never holds
- * two recipes with one id.
+ * recipe list is sent to players.
  */
 public final class RecipePolicy {
-    private static final ResourceLocation CUTTING = new ResourceLocation("farmersdelight", "cutting");
-    private static final ResourceLocation COOKING = new ResourceLocation("farmersdelight", "cooking");
-    private static final ResourceLocation SMELTING = new ResourceLocation("minecraft", "smelting");
-    private static final ResourceLocation SMOKING = new ResourceLocation("minecraft", "smoking");
-    private static final ResourceLocation CAMPFIRE = new ResourceLocation("minecraft", "campfire_cooking");
+    private static final ResourceLocation CUTTING = ResourceLocation.fromNamespaceAndPath("farmersdelight", "cutting");
+    private static final ResourceLocation COOKING = ResourceLocation.fromNamespaceAndPath("farmersdelight", "cooking");
+    private static final ResourceLocation SMELTING = ResourceLocation.withDefaultNamespace("smelting");
+    private static final ResourceLocation SMOKING = ResourceLocation.withDefaultNamespace("smoking");
+    private static final ResourceLocation CAMPFIRE = ResourceLocation.withDefaultNamespace("campfire_cooking");
 
-    /** One provider's recipe for a shared input, as audited: its id, recipe type, the input and the result. */
     public record KnownRecipe(String provider, ResourceLocation id, ResourceLocation type, ResourceLocation result, int count) {}
 
-    /** One shared input both providers define recipes for, and how the losing provider's product stays reachable. */
     public record Conflict(String name, ResourceLocation input, List<KnownRecipe> recipes, Alternate alternate) {}
 
-    /** How the loser's product is offered once the owner takes the shared input. */
     public enum Alternate {
-        /** Cutting board: the owner's cut becomes one of the loser's cut (same creature, same size). */
         CUT_FROM_OWNER_CUT,
-        /** Cooking pot: the shared input alone cooks into the loser's product, with the loser's experience. */
         COOKING_POT
     }
 
@@ -90,7 +71,7 @@ public final class RecipePolicy {
             cutting("catfish_cutting", "alexsmobs:raw_catfish",
                     "alexsmobsdelight:cutting/raw_catfish_slice", "alexsmobsdelight:raw_catfish_slice",
                     "alexsdelight:cutting/raw_catfish_slice", "alexsdelight:raw_catfish_slice"),
-            new Conflict("centipede_leg_cooking", new ResourceLocation("alexsmobs:centipede_leg"), List.of(
+            new Conflict("centipede_leg_cooking", ResourceLocation.parse("alexsmobs:centipede_leg"), List.of(
                     known(CompatDefs.AMD, "alexsmobsdelight:smelting/cooked_centipede_leg", SMELTING, "alexsmobsdelight:cooked_centipede_leg", 1),
                     known(CompatDefs.AMD, "alexsmobsdelight:smoking/cooked_centipede_leg", SMOKING, "alexsmobsdelight:cooked_centipede_leg", 1),
                     known(CompatDefs.AMD, "alexsmobsdelight:campfire_cooking/cooked_centipede_leg", CAMPFIRE, "alexsmobsdelight:cooked_centipede_leg", 1),
@@ -99,23 +80,13 @@ public final class RecipePolicy {
                     known(CompatDefs.AD, "alexsdelight:smelting/centipede_leg_campfire", CAMPFIRE, "alexsdelight:cooked_centipede_leg", 1)),
                     Alternate.COOKING_POT));
 
-    /** What happened to one known conflict on this server. */
     public record Outcome(String conflict, Status status, @Nullable String owner, List<ResourceLocation> removed,
                           List<ResourceLocation> keptReplaced, List<ResourceLocation> alternates, String detail) {}
 
     public enum Status {
-        /** Fewer than two providers' recipes are loaded: nothing to resolve. */
         NOT_PRESENT,
         RESOLVED,
-        /**
-         * Both recipes kept because {@code compat.resolveKnownRecipeConflicts} is off, no provider order decides, or a pack
-         * changed one of the conflict's known recipes (the whole conflict is then left as loaded).
-         */
         REPORTED,
-        /**
-         * Both recipes kept because the loser's product could not be kept reachable safely: its alternate could not be
-         * built, a pack's recipe already uses the alternate's id for something else, or it would form a loop.
-         */
         UNRESOLVED
     }
 
@@ -135,47 +106,33 @@ public final class RecipePolicy {
         }
     }
 
-    /** The clean recipe list of each loaded recipe manager, captured on first application. */
-    private static final Map<RecipeManager, List<Recipe<?>>> CLEAN = new WeakHashMap<>();
+    private static final Map<RecipeManager, List<RecipeHolder<?>>> CLEAN = new WeakHashMap<>();
 
-    /** Applies the policy to {@code manager}, always from its clean list, and returns what was done. */
     public static synchronized Result apply(RecipeManager manager, RegistryAccess access, CompatPolicy policy) {
-        List<Recipe<?>> clean = CLEAN.computeIfAbsent(manager, m -> List.copyOf(m.getRecipes()));
+        List<RecipeHolder<?>> clean = CLEAN.computeIfAbsent(manager, m -> List.copyOf(m.getRecipes()));
         Plan plan = plan(clean, access, policy);
-        // The manager indexes recipes by id; a duplicate would fail half way through and leave it inconsistent.
         Set<ResourceLocation> ids = new HashSet<>();
-        for (Recipe<?> recipe : plan.recipes) {
-            if (!ids.add(recipe.getId())) throw new IllegalStateException("Recipe policy produced two recipes " + recipe.getId());
+        for (RecipeHolder<?> recipe : plan.recipes) {
+            if (!ids.add(recipe.id())) throw new IllegalStateException("Recipe policy produced two recipes " + recipe.id());
         }
         manager.replaceRecipes(plan.recipes);
         return plan.result;
     }
 
-    /** The clean list captured for {@code manager}, for diagnostics and tests; empty before the first application. */
-    public static synchronized List<Recipe<?>> clean(RecipeManager manager) {
+    public static synchronized List<RecipeHolder<?>> clean(RecipeManager manager) {
         return CLEAN.getOrDefault(manager, List.of());
     }
 
-    /** An adjusted recipe list and what was done to get it. */
-    public record Plan(List<Recipe<?>> recipes, Result result) {}
+    public record Plan(List<RecipeHolder<?>> recipes, Result result) {}
 
-    /** Computes the adjusted list from a clean list without touching any recipe manager (also for tests and previews). */
-    public static Plan plan(Collection<Recipe<?>> clean, RegistryAccess access, CompatPolicy policy) {
-        return plan(clean, access, policy, RecipePolicy::shipped);
+    public static Plan plan(Collection<RecipeHolder<?>> clean, RegistryAccess access, CompatPolicy policy) {
+        return plan(clean, access, policy, known -> shipped(known, access));
     }
 
-    /**
-     * As above, comparing each loaded known recipe with {@code references} (by default the recipe file its addon ships).
-     * Every conflict is resolved as one transaction on the working set: its alternates are built, their ids checked against
-     * every recipe already there (a pack's recipe at an alternate's id is kept; it stands in for the alternate only if it
-     * already gives the same route), and the result checked for loops; only then are the loser's recipes removed and the
-     * alternates added. A conflict that fails any check keeps both recipes and is reported {@link Status#UNRESOLVED}. A
-     * conflict in which a pack changed any known recipe is never applied in part: all of its recipes stay as loaded and it
-     * is reported {@link Status#REPORTED}.
-     */
-    public static Plan plan(Collection<Recipe<?>> clean, RegistryAccess access, CompatPolicy policy, Function<KnownRecipe, Recipe<?>> references) {
-        Map<ResourceLocation, Recipe<?>> current = new LinkedHashMap<>();
-        for (Recipe<?> recipe : clean) current.put(recipe.getId(), recipe);
+    public static Plan plan(Collection<RecipeHolder<?>> clean, RegistryAccess access, CompatPolicy policy,
+                            Function<KnownRecipe, RecipeHolder<?>> references) {
+        Map<ResourceLocation, RecipeHolder<?>> current = new LinkedHashMap<>();
+        for (RecipeHolder<?> recipe : clean) current.put(recipe.id(), recipe);
         List<Outcome> outcomes = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
@@ -184,19 +141,20 @@ public final class RecipePolicy {
             Set<String> loaded = new LinkedHashSet<>();
             List<ResourceLocation> keptReplaced = new ArrayList<>();
             for (KnownRecipe known : conflict.recipes()) {
-                Recipe<?> recipe = current.get(known.id());
-                if (recipe == null) continue;
+                RecipeHolder<?> holder = current.get(known.id());
+                if (holder == null) continue;
                 loaded.add(known.provider());
-                if (matches(recipe, known, conflict.input(), access, references)) present.computeIfAbsent(known.provider(), k -> new ArrayList<>()).add(known);
-                else keptReplaced.add(known.id());
+                if (matches(holder.value(), known, conflict.input(), access, references)) {
+                    present.computeIfAbsent(known.provider(), k -> new ArrayList<>()).add(known);
+                } else {
+                    keptReplaced.add(known.id());
+                }
             }
             String replacedNote = keptReplaced.isEmpty() ? "" : "a pack replaced " + keptReplaced + "; left as written";
             if (loaded.size() < 2) {
                 outcomes.add(new Outcome(conflict.name(), Status.NOT_PRESENT, null, List.of(), keptReplaced, List.of(), replacedNote));
                 continue;
             }
-            // A pack took this conflict's recipes over: removing the rest would apply it in part (the changed recipe may
-            // still compete for the input), so every recipe of it stays as loaded.
             if (!keptReplaced.isEmpty()) {
                 outcomes.add(new Outcome(conflict.name(), Status.REPORTED, null, List.of(), keptReplaced, List.of(),
                         replacedNote + "; the conflict's other recipes are kept too"));
@@ -210,17 +168,16 @@ public final class RecipePolicy {
             }
             List<ResourceLocation> removed = new ArrayList<>();
             List<ResourceLocation> alternates = new ArrayList<>();
-            List<Recipe<?>> additions = new ArrayList<>();
+            List<RecipeHolder<?>> additions = new ArrayList<>();
             List<String> notes = new ArrayList<>();
             String problem = null;
             for (Map.Entry<String, List<KnownRecipe>> loser : present.entrySet()) {
                 if (loser.getKey().equals(owner)) continue;
                 for (KnownRecipe known : loser.getValue()) removed.add(known.id());
                 ResourceLocation id = alternateId(conflict, loser.getKey(), present.get(loser.getKey()).get(0));
-                Recipe<?> existing = current.get(id);
+                RecipeHolder<?> existing = current.get(id);
                 if (existing != null) {
-                    // Never overwrite or duplicate a pack's recipe at our id: use it if it already gives the route.
-                    if (!givesRoute(existing, conflict, present.get(owner).get(0), present.get(loser.getKey()).get(0), access)) {
+                    if (!givesRoute(existing.value(), conflict, present.get(owner).get(0), present.get(loser.getKey()).get(0), access)) {
                         problem = "a pack's recipe " + id + " uses the alternate's id for something else";
                         break;
                     }
@@ -228,7 +185,7 @@ public final class RecipePolicy {
                     notes.add("the pack's " + id + " already gives the route");
                     continue;
                 }
-                Recipe<?> alternate = alternate(id, conflict, owner, loser.getKey(), present, current);
+                RecipeHolder<?> alternate = alternate(id, conflict, owner, loser.getKey(), present, current, access);
                 if (alternate == null) {
                     problem = "alternate " + id + " could not be built";
                     break;
@@ -237,15 +194,14 @@ public final class RecipePolicy {
                 alternates.add(id);
             }
             if (problem == null) {
-                Map<ResourceLocation, Recipe<?>> trial = new LinkedHashMap<>(current);
+                Map<ResourceLocation, RecipeHolder<?>> trial = new LinkedHashMap<>(current);
                 removed.forEach(trial::remove);
-                for (Recipe<?> alternate : additions) trial.put(alternate.getId(), alternate);
-                // Loop check: no alternate's result may lead back to its input through single-ingredient recipes.
-                for (Recipe<?> alternate : additions) {
-                    Item from = single(alternate);
-                    Item to = alternate.getResultItem(access).getItem();
+                for (RecipeHolder<?> alternate : additions) trial.put(alternate.id(), alternate);
+                for (RecipeHolder<?> alternate : additions) {
+                    Item from = single(alternate.value());
+                    Item to = alternate.value().getResultItem(access).getItem();
                     if (from != null && reaches(trial.values(), access, to, from)) {
-                        problem = "alternate " + alternate.getId() + " would form a loop from " + key(to) + " back to " + key(from);
+                        problem = "alternate " + alternate.id() + " would form a loop from " + key(to) + " back to " + key(from);
                         break;
                     }
                 }
@@ -270,7 +226,6 @@ public final class RecipePolicy {
         return new Plan(new ArrayList<>(current.values()), new Result(outcomes, removedConversions, errors));
     }
 
-    /** The first enabled provider in the server's order; null when neither is listed (ambiguous) or both are disabled. */
     @Nullable
     private static String owner(Collection<String> providers, CompatPolicy policy) {
         for (String provider : policy.providerPriority()) if (providers.contains(provider) && policy.enabled(provider)) return provider;
@@ -278,129 +233,126 @@ public final class RecipePolicy {
         return enabled.size() == 1 ? enabled.get(0) : null;
     }
 
-    /** Where the loser's product is offered: {@code alexsbutchery:compat_conflict/<conflict>/<loser>_<result>}. */
     public static ResourceLocation alternateId(Conflict conflict, String loser, KnownRecipe loserRecipe) {
         return AlexsButchery.id("compat_conflict/" + conflict.name() + "/" + loser + "_" + loserRecipe.result().getPath());
     }
 
     @Nullable
-    private static Recipe<?> alternate(ResourceLocation id, Conflict conflict, String owner, String loser, Map<String, List<KnownRecipe>> present,
-                                       Map<ResourceLocation, Recipe<?>> byId) {
+    private static RecipeHolder<?> alternate(ResourceLocation id, Conflict conflict, String owner, String loser,
+                                             Map<String, List<KnownRecipe>> present, Map<ResourceLocation, RecipeHolder<?>> byId,
+                                             RegistryAccess access) {
         KnownRecipe ownerRecipe = present.get(owner).get(0);
         KnownRecipe loserRecipe = present.get(loser).get(0);
         JsonObject json = new JsonObject();
         JsonArray ingredients = new JsonArray();
         if (conflict.alternate() == Alternate.CUT_FROM_OWNER_CUT) {
             json.addProperty("type", CUTTING.toString());
-            ingredients.add(item(ownerRecipe.result()));
+            ingredients.add(ingredientItem(ownerRecipe.result()));
             json.add("ingredients", ingredients);
             JsonObject tool = new JsonObject();
-            tool.addProperty("tag", "forge:tools/knives");
+            tool.addProperty("tag", "c:tools/knife");
             json.add("tool", tool);
             JsonArray result = new JsonArray();
-            JsonObject r = item(loserRecipe.result());
-            r.addProperty("count", 1);
-            result.add(r);
+            JsonObject entry = new JsonObject();
+            entry.add("item", resultStack(loserRecipe.result(), 1));
+            result.add(entry);
             json.add("result", result);
         } else {
-            float experience = byId.get(loserRecipe.id()) instanceof AbstractCookingRecipe cooking ? cooking.getExperience() : 0.35F;
+            RecipeHolder<?> loserHolder = byId.get(loserRecipe.id());
+            float experience = loserHolder != null && loserHolder.value() instanceof AbstractCookingRecipe cooking
+                    ? cooking.getExperience() : 0.35F;
             json.addProperty("type", COOKING.toString());
-            ingredients.add(item(conflict.input()));
+            ingredients.add(ingredientItem(conflict.input()));
             json.add("ingredients", ingredients);
-            json.add("result", item(loserRecipe.result()));
+            json.add("result", resultStack(loserRecipe.result(), 1));
             json.addProperty("recipe_book_tab", "meals");
             json.addProperty("experience", experience);
             json.addProperty("cookingtime", 200);
         }
+        return parseJson(id, json, access);
+    }
+
+    @Nullable
+    public static RecipeHolder<?> parseJson(ResourceLocation id, JsonObject json, RegistryAccess access) {
         try {
-            return RecipeManager.fromJson(id, json);
+            Recipe<?> recipe = Recipe.CODEC.parse(access.createSerializationContext(JsonOps.INSTANCE), json)
+                    .getOrThrow(IllegalArgumentException::new);
+            return new RecipeHolder<>(id, recipe);
         } catch (RuntimeException e) {
-            AlexsButchery.LOGGER.debug("Alternate {} could not be built", id, e);
+            AlexsButchery.LOGGER.debug("Recipe {} could not be parsed", id, e);
             return null;
         }
     }
 
-    /** Whether a recipe already in place gives the loser's product the way the alternate would. */
     private static boolean givesRoute(Recipe<?> recipe, Conflict conflict, KnownRecipe ownerRecipe, KnownRecipe loserRecipe, RegistryAccess access) {
         ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
         ResourceLocation input = conflict.alternate() == Alternate.CUT_FROM_OWNER_CUT ? ownerRecipe.result() : conflict.input();
         if (!(conflict.alternate() == Alternate.CUT_FROM_OWNER_CUT ? CUTTING : COOKING).equals(type)) return false;
         Item from = single(recipe);
-        return from != null && input.equals(ForgeRegistries.ITEMS.getKey(from))
-                && loserRecipe.result().equals(ForgeRegistries.ITEMS.getKey(recipe.getResultItem(access).getItem()));
+        return from != null && input.equals(BuiltInRegistries.ITEM.getKey(from))
+                && loserRecipe.result().equals(BuiltInRegistries.ITEM.getKey(recipe.getResultItem(access).getItem()));
     }
 
-    /**
-     * Whether the loaded recipe still is the audited one: the audited type, input and result, and in every respect the
-     * recipe its addon ships ({@code reference}): the same serializer writing the same network form, which covers the
-     * tool, every output with its count, chance and item data, ingredient item data and cooking time and experience. A
-     * recipe that cannot be compared so (no reference, a serializer that fails) counts as a pack's own and is kept.
-     */
-    static boolean matches(Recipe<?> recipe, KnownRecipe known, ResourceLocation input, RegistryAccess access, Function<KnownRecipe, Recipe<?>> references) {
+    static boolean matches(Recipe<?> recipe, KnownRecipe known, ResourceLocation input, RegistryAccess access,
+                           Function<KnownRecipe, RecipeHolder<?>> references) {
         ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
         if (!known.type().equals(type)) return false;
         List<Ingredient> ingredients = recipe.getIngredients().stream().filter(i -> !i.isEmpty()).toList();
         if (ingredients.size() != 1) return false;
         ItemStack[] items = ingredients.get(0).getItems();
-        if (items.length != 1 || !input.equals(ForgeRegistries.ITEMS.getKey(items[0].getItem()))) return false;
+        if (items.length != 1 || !input.equals(BuiltInRegistries.ITEM.getKey(items[0].getItem()))) return false;
         ItemStack result = recipe.getResultItem(access);
-        if (!known.result().equals(ForgeRegistries.ITEMS.getKey(result.getItem())) || result.getCount() != known.count()) return false;
-        Recipe<?> reference;
+        if (!known.result().equals(BuiltInRegistries.ITEM.getKey(result.getItem())) || result.getCount() != known.count()) return false;
+        RecipeHolder<?> reference;
         try {
             reference = references.apply(known);
         } catch (RuntimeException e) {
             AlexsButchery.LOGGER.debug("Cannot read the shipped recipe {}", known.id(), e);
             return false;
         }
-        return reference != null && sameRecipe(recipe, reference);
+        return reference != null && sameRecipe(recipe, reference.value(), access);
     }
 
-    /** The same serializer writes both into the same bytes (ids are not part of the network form). */
-    static boolean sameRecipe(Recipe<?> a, Recipe<?> b) {
+    static boolean sameRecipe(Recipe<?> a, Recipe<?> b, RegistryAccess access) {
         if (a.getSerializer() != b.getSerializer()) return false;
-        byte[] x = network(a), y = network(b);
-        return x != null && y != null && java.util.Arrays.equals(x, y);
+        byte[] x = network(a, access), y = network(b, access);
+        return x != null && y != null && Arrays.equals(x, y);
     }
 
     @Nullable
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static byte[] network(Recipe<?> recipe) {
-        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+    private static byte[] network(Recipe<?> recipe, RegistryAccess access) {
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), access, ConnectionType.NEOFORGE);
         try {
-            ((RecipeSerializer) recipe.getSerializer()).toNetwork(buf, recipe);
+            ((RecipeSerializer) recipe.getSerializer()).streamCodec().encode(buf, recipe);
             byte[] out = new byte[buf.readableBytes()];
             buf.readBytes(out);
             return out;
         } catch (RuntimeException e) {
-            AlexsButchery.LOGGER.debug("Cannot serialize recipe {} for comparison", recipe.getId(), e);
+            AlexsButchery.LOGGER.debug("Cannot serialize recipe {}", recipe, e);
             return null;
         } finally {
             buf.release();
         }
     }
 
-    /** The recipe exactly as its addon ships it, read from the addon's own file (not the data pack stack). */
     @Nullable
-    public static Recipe<?> shipped(KnownRecipe known) {
+    public static RecipeHolder<?> shipped(KnownRecipe known, RegistryAccess access) {
         JsonObject json = shippedJson(known.provider(), known.id());
-        if (json == null) return null;
-        try {
-            return RecipeManager.fromJson(known.id(), json);
-        } catch (RuntimeException e) {
-            AlexsButchery.LOGGER.debug("Cannot read the shipped recipe {}", known.id(), e);
-            return null;
-        }
+        return json == null ? null : parseJson(known.id(), json, access);
     }
 
-    /** A recipe file as the mod {@code modId} ships it, or null. */
     @Nullable
     public static JsonObject shippedJson(String modId, ResourceLocation id) {
         var file = ModList.get().getModFileById(modId);
         if (file == null) return null;
-        java.nio.file.Path path = file.getFile().findResource("data", id.getNamespace(), "recipes", id.getPath() + ".json");
-        if (!java.nio.file.Files.isRegularFile(path)) return null;
+        Path path = file.getFile().findResource("data", id.getNamespace(), "recipe", id.getPath() + ".json");
+        if (!Files.isRegularFile(path)) {
+            path = file.getFile().findResource("data", id.getNamespace(), "recipes", id.getPath() + ".json");
+        }
+        if (!Files.isRegularFile(path)) return null;
         try {
-            return GsonHelper.parse(java.nio.file.Files.readString(path, java.nio.charset.StandardCharsets.UTF_8));
+            return GsonHelper.parse(Files.readString(path, StandardCharsets.UTF_8));
         } catch (java.io.IOException | RuntimeException e) {
             AlexsButchery.LOGGER.debug("Cannot read {} from {}", id, modId, e);
             return null;
@@ -415,10 +367,10 @@ public final class RecipePolicy {
         return items.length == 1 ? items[0].getItem() : null;
     }
 
-    /** Breadth-first over single-ingredient recipes (bounded): can {@code from} be turned back into {@code target}? */
-    private static boolean reaches(Collection<Recipe<?>> recipes, RegistryAccess access, Item from, Item target) {
+    private static boolean reaches(Collection<RecipeHolder<?>> recipes, RegistryAccess access, Item from, Item target) {
         Map<Item, Set<Item>> edges = new HashMap<>();
-        for (Recipe<?> recipe : recipes) {
+        for (RecipeHolder<?> holder : recipes) {
+            Recipe<?> recipe = holder.value();
             List<Ingredient> ingredients = recipe.getIngredients().stream().filter(i -> !i.isEmpty()).toList();
             if (ingredients.size() != 1) continue;
             ItemStack[] items = ingredients.get(0).getItems();
@@ -437,22 +389,29 @@ public final class RecipePolicy {
     }
 
     private static Conflict cutting(String name, String input, String amdId, String amdResult, String adId, String adResult) {
-        return new Conflict(name, new ResourceLocation(input), List.of(
+        return new Conflict(name, ResourceLocation.parse(input), List.of(
                 known(CompatDefs.AMD, amdId, CUTTING, amdResult, 2), known(CompatDefs.AD, adId, CUTTING, adResult, 2)), Alternate.CUT_FROM_OWNER_CUT);
     }
 
     private static KnownRecipe known(String provider, String id, ResourceLocation type, String result, int count) {
-        return new KnownRecipe(provider, new ResourceLocation(id), type, new ResourceLocation(result), count);
+        return new KnownRecipe(provider, ResourceLocation.parse(id), type, ResourceLocation.parse(result), count);
     }
 
-    private static JsonObject item(ResourceLocation id) {
+    private static JsonObject ingredientItem(ResourceLocation id) {
         JsonObject o = new JsonObject();
         o.addProperty("item", id.toString());
         return o;
     }
 
+    private static JsonObject resultStack(ResourceLocation id, int count) {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", id.toString());
+        o.addProperty("count", count);
+        return o;
+    }
+
     private static String key(Item item) {
-        return String.valueOf(ForgeRegistries.ITEMS.getKey(item));
+        return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
     }
 
     private RecipePolicy() {}

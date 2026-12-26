@@ -1,6 +1,8 @@
 package com.otectus.alexsbutchery.butcher;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -20,15 +22,14 @@ import java.util.List;
 
 /**
  * Rolls a butchering stage's loot table as a block drop (origin, tool, state, player, the carcass block entity with the
- * mob snapshot) and spawns the result. Which mod's items a stage yields is decided inside the table, by its
- * {@code alexsbutchery:compat_yield} entries; the result is never rewritten afterwards, so a pack's own stage table yields
- * exactly what it says and nothing is transformed twice.
+ * mob snapshot) and spawns the result.
  */
 public final class CarcassLoot {
 
     public static List<ItemStack> roll(ServerLevel level, ResourceLocation table, BlockPos pos, BlockState state, ItemStack tool,
                                        @Nullable Player player, @Nullable BlockEntity blockEntity, int rolls) {
-        LootTable lootTable = level.getServer().getLootData().getLootTable(table);
+        LootTable lootTable = level.getServer().reloadableRegistries()
+                .getLootTable(ResourceKey.create(Registries.LOOT_TABLE, table));
         List<ItemStack> out = new ArrayList<>();
         if (lootTable == LootTable.EMPTY) return out;
         LootParams params = new LootParams.Builder(level)

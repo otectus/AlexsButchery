@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -54,7 +55,6 @@ public class SkinRackBlock extends Block implements EntityBlock {
     public static final int STAGE_SALTED = 1;
     public static final int STAGE_CURING = 2;
     public static final int STAGE_DONE = 3;
-    /** The rack's contents in its loot table ({@code minecraft:dynamic}, {@code alexsbutchery:contents}). */
     /** Butchery's "Leather Late Than Never": the curing takes one minute thirty. */
     public static final int CURE_TICKS = 1800;
     private static final VoxelShape NS = Shapes.or(Block.box(0, 0, 1, 16, 5, 15), Block.box(0, 5, 3, 16, 10, 13), Block.box(0, 10, 5, 16, 15, 11));
@@ -105,7 +105,12 @@ public class SkinRackBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        return AbstractCarcassBlock.toItemInteraction(interact(state, level, pos, player, hand, hit));
+    }
+
+    public InteractionResult interact(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof SkinRackBlockEntity rack)) return InteractionResult.PASS;
         ItemStack held = player.getItemInHand(hand);
         int stage = rack.stage();
@@ -164,24 +169,13 @@ public class SkinRackBlock extends Block implements EntityBlock {
         level.setBlock(pos, rack, Block.UPDATE_ALL);
     }
 
-    /**
-     * What the rack holds if it is destroyed now: the leather once cured, before that the skin itself (the salt and
-     * sponge already used are spent). Empty without a skin.
-     */
     public static ItemStack contents(SkinRackBlockEntity rack) {
         if (rack.stage() == STAGE_DONE) return new ItemStack(Items.LEATHER);
         return rack.skin().copy();
     }
 
-    /**
-     * Every destruction that drops anything (a survival player, {@code destroyBlock} with drops, an explosion) gives
-     * Butchery's rack from the block's loot table and what the rack holds, as a container's contents: outside the loot
-     * table, so a global loot modifier never turns the leather on the rack into something its owner could not have taken
-     * off by hand (Immersive Tanning's Binding Leather, for one). Taking the leather or the raw skin off swaps the block
-     * without dropping anything, so nothing is paid twice.
-     */
     @Override
-    public List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
         List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
         if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof SkinRackBlockEntity rack) {
             ItemStack contents = contents(rack);
@@ -190,13 +184,12 @@ public class SkinRackBlock extends Block implements EntityBlock {
         return drops;
     }
 
-    /** A creative player's break rolls no loot: the skin or leather still drops, the rack does not. */
     @Override
-    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         if (!level.isClientSide && player.getAbilities().instabuild && level.getBlockEntity(pos) instanceof SkinRackBlockEntity rack) {
             ItemStack contents = contents(rack);
             if (!contents.isEmpty()) Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, contents);
         }
-        super.playerWillDestroy(level, pos, state, player);
+        return super.playerWillDestroy(level, pos, state, player);
     }
 }

@@ -20,13 +20,14 @@ import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -41,7 +42,7 @@ import java.util.Map;
  * every carcass kept its state, snapshot and bleeding or acid progress, resolves exported anatomy, is selectable, and
  * that the carcass left on a slab is now lowered onto it. Screenshots the row and writes {@code save-compat-result.json}.
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class SaveCompatVerify {
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
     private static final Map<String, Object> checks = new LinkedHashMap<>();
@@ -51,14 +52,14 @@ public final class SaveCompatVerify {
     private static boolean done;
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (!SaveCompatCreate.MODE.equals("verify") || OUTPUT == null || done || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (!SaveCompatCreate.MODE.equals("verify") || OUTPUT == null || done) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             if (mc.player == null || mc.level == null) {
                 if (mc.screen instanceof TitleScreen && ++titleTicks == 40) {
                     manifest = JsonParser.parseString(Files.readString(Path.of(OUTPUT, "save-compat.json"))).getAsJsonObject();
-                    mc.createWorldOpenFlows().loadLevel(mc.screen, manifest.get("world").getAsString());
+                    mc.createWorldOpenFlows().openWorld(manifest.get("world").getAsString(), () -> mc.setScreen(new TitleScreen()));
                 }
                 return;
             }
@@ -104,7 +105,7 @@ public final class SaveCompatVerify {
                     checks.put(label + "/block_entity_kept", false);
                     continue;
                 }
-                CompoundTag now = be.saveWithoutMetadata();
+                CompoundTag now = be.saveWithoutMetadata(level.registryAccess());
                 checks.put(label + "/snapshot_kept", now.getCompound(CarcassBlockEntity.MOB_DATA).equals(saved.getCompound(CarcassBlockEntity.MOB_DATA)));
                 if (saved.getBoolean("Bleeding") && !bleedingDone)
                     checks.put(label + "/bleeding_resumed", now.getBoolean("Bleeding") && now.getInt("BleedTicks") >= saved.getInt("BleedTicks"));
@@ -168,11 +169,11 @@ public final class SaveCompatVerify {
                 var step = com.otectus.alexsbutchery.butcher.Stages.next(def, fresh, current.stage(now));
                 if (step == null) break;
                 String tool = step.action().needsKnife() ? "iron_skinning_knife" : "iron_cleaver";
-                player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
-                        new net.minecraft.world.item.ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new ResourceLocation("butchery", tool))));
+                player.setItemInHand(InteractionHand.MAIN_HAND,
+                        new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("butchery", tool))));
                 var area = new AABB(pos).inflate(2);
                 level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).forEach(net.minecraft.world.entity.Entity::discard);
-                now.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),
+                now.useItemOn(player.getMainHandItem(), level, player, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),
                         net.minecraft.core.Direction.UP, pos, false));
                 List<String> items = new java.util.ArrayList<>();
                 for (var item : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area)) {

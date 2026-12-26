@@ -2,30 +2,43 @@ package com.otectus.alexsbutchery.client;
 
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.block.RugBlock;
+import com.otectus.alexsbutchery.client.compat.ClientCompat;
 import com.otectus.alexsbutchery.client.gui.FloorHintOverlay;
 import com.otectus.alexsbutchery.client.pose.PoseProfiles;
 import com.otectus.alexsbutchery.client.render.CarcassModels;
 import com.otectus.alexsbutchery.client.render.CarcassRenderer;
+import com.otectus.alexsbutchery.client.render.MobItemClientExtensions;
 import com.otectus.alexsbutchery.client.render.SkinRackRenderer;
+import com.otectus.alexsbutchery.compat.CompatView;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.item.TrophyData;
 import com.otectus.alexsbutchery.registry.ModBlockEntities;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.minecraft.client.renderer.item.ItemProperties;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraft.world.item.Item;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 
-/** Client-only mod-bus registration. Reached only through DistExecutor, so it never loads on a server. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Client-only mod entrypoint and mod-bus registration; never loaded on a dedicated server. */
+@Mod(value = AlexsButchery.MOD_ID, dist = Dist.CLIENT)
 public final class ClientSetup {
 
-    public static void init(IEventBus modBus) {
+    public ClientSetup(IEventBus modBus) {
         modBus.addListener(ClientSetup::onClientSetup);
         modBus.addListener(ClientSetup::onRegisterRenderers);
         modBus.addListener(ClientSetup::onRegisterReloadListeners);
-        modBus.addListener(ClientSetup::onRegisterOverlays);
+        modBus.addListener(ClientSetup::onRegisterGuiLayers);
+        modBus.addListener(ClientSetup::onRegisterClientExtensions);
+        CompatView.setClientListener(ClientCompat::onReceived);
         CarcassModels.init();
     }
 
@@ -41,6 +54,18 @@ public final class ClientSetup {
         });
     }
 
+    private static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
+        List<Item> mobItems = new ArrayList<>();
+        for (ModItems.Entries e : ModItems.all()) {
+            mobItems.add(e.carcass().get());
+            if (e.drained() != null) mobItems.add(e.drained().get());
+            if (e.head() != null) mobItems.add(e.head().get());
+            if (e.mount() != null) mobItems.add(e.mount().get());
+            if (e.skeleton() != null) mobItems.add(e.skeleton().get());
+        }
+        event.registerItem(MobItemClientExtensions.INSTANCE, mobItems.toArray(Item[]::new));
+    }
+
     private static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.CARCASS.get(), CarcassRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.SKIN_RACK.get(), SkinRackRenderer::new);
@@ -50,9 +75,7 @@ public final class ClientSetup {
         event.registerReloadListener(PoseProfiles.INSTANCE);
     }
 
-    private static void onRegisterOverlays(RegisterGuiOverlaysEvent event) {
-        event.registerAboveAll("carcass_hint", new FloorHintOverlay());
+    private static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(AlexsButchery.id("carcass_hint"), new FloorHintOverlay());
     }
-
-    private ClientSetup() {}
 }

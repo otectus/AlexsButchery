@@ -3,44 +3,50 @@ package com.otectus.alexsbutchery.butcher;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.def.DeathSpawnMode;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
-/** Sends the server's frozen world-load policy after Forge's raw SERVER-config handshake. */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID)
+/** Sends the server's frozen world-load policy after NeoForge's SERVER-config handshake. */
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID)
 public final class CarcassPolicyNetwork {
     private static final String VERSION = "1";
     private static final int MAX_SPECIES = 256;
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(AlexsButchery.id("carcass_policy"),
-            () -> VERSION, VERSION::equals, VERSION::equals);
 
-    public static void register() {
-        CHANNEL.messageBuilder(Sync.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Sync::write).decoder(Sync::read).consumerMainThread(Sync::handle).add();
+    public static void register(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar(VERSION).optional();
+        registrar.playToClient(Sync.TYPE, Sync.STREAM_CODEC, Sync::handle);
     }
 
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Sync(CarcassPolicy.current().snapshot()));
+            PacketDistributor.sendToPlayer(player, new Sync(CarcassPolicy.current().snapshot()));
         }
     }
 
-    public record Sync(CarcassPolicy.Snapshot snapshot) {
+    public record Sync(CarcassPolicy.Snapshot snapshot) implements CustomPacketPayload {
+        public static final Type<Sync> TYPE = new Type<>(AlexsButchery.id("carcass_policy"));
+        public static final StreamCodec<FriendlyByteBuf, Sync> STREAM_CODEC = StreamCodec.ofMember(Sync::write, Sync::read);
+
+        @Override
+        public Type<Sync> type() {
+            return TYPE;
+        }
+
         void write(FriendlyByteBuf buf) {
             buf.writeVarInt(snapshot.deathModes().size());
             snapshot.deathModes().forEach((id, mode) -> {
@@ -61,10 +67,8 @@ public final class CarcassPolicyNetwork {
             return new Sync(new CarcassPolicy.Snapshot(deathModes, groundBleeding));
         }
 
-        void handle(Supplier<NetworkEvent.Context> supplied) {
-            NetworkEvent.Context context = supplied.get();
+        void handle(IPayloadContext context) {
             context.enqueueWork(() -> CarcassPolicy.acceptSnapshot(snapshot));
-            context.setPacketHandled(true);
         }
 
         private static int boundedCount(FriendlyByteBuf buf) {

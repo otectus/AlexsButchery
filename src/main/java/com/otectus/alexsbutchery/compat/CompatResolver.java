@@ -19,17 +19,17 @@ import com.otectus.alexsbutchery.def.ItemDefs;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModTags;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -301,11 +301,12 @@ public final class CompatResolver {
     private static Set<Item> cooked(Collection<Item> raw, MinecraftServer server, Level level) {
         Set<Item> out = new LinkedHashSet<>();
         for (Item item : raw) {
-            if (!item.isEdible()) continue;
-            server.getRecipeManager().getRecipeFor(RecipeType.SMELTING, new SimpleContainer(new ItemStack(item)), level).ifPresent(recipe -> {
-                Item result = recipe.getResultItem(server.registryAccess()).getItem();
-                if (result != Items.AIR) out.add(result);
-            });
+            if (!item.components().has(DataComponents.FOOD)) continue;
+            server.getRecipeManager().getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(new ItemStack(item)), level)
+                    .ifPresent(holder -> {
+                        Item result = holder.value().getResultItem(server.registryAccess()).getItem();
+                        if (result != Items.AIR) out.add(result);
+                    });
         }
         return out;
     }
@@ -370,7 +371,7 @@ public final class CompatResolver {
 
     /** Every creature's stages as the loaded tables and these rules describe them (see {@link LootSummary}). */
     private static Map<String, List<CompatView.StageView>> stageViews(MinecraftServer server, Map<Key, Resolution> resolutions) {
-        LootSummary summary = new LootSummary(server.getLootData(), key -> resolutions.getOrDefault(key, CompatState.NATIVE_ONLY));
+        LootSummary summary = new LootSummary(server.reloadableRegistries(), key -> resolutions.getOrDefault(key, CompatState.NATIVE_ONLY));
         Map<String, List<CompatView.StageView>> mobs = new LinkedHashMap<>();
         for (MobDef def : MobDefs.all()) {
             List<CompatView.StageView> stages = new ArrayList<>();
@@ -394,8 +395,8 @@ public final class CompatResolver {
 
     @Nullable
     static Item item(ResourceLocation id) {
-        if (!ForgeRegistries.ITEMS.containsKey(id)) return null;
-        Item item = ForgeRegistries.ITEMS.getValue(id);
+        if (!BuiltInRegistries.ITEM.containsKey(id)) return null;
+        Item item = BuiltInRegistries.ITEM.get(id);
         return item == null || item == Items.AIR ? null : item;
     }
 

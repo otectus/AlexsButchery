@@ -1,8 +1,8 @@
 package com.otectus.alexsbutchery.def;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
@@ -299,7 +299,7 @@ public final class MobDefs {
 
     @Nullable
     public static MobDef byEntity(EntityType<?> type) {
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(type);
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(type);
         return key == null ? null : BY_ENTITY.get(key);
     }
 

@@ -1,8 +1,10 @@
 package com.otectus.alexsbutchery.test;
 
 import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
+import com.otectus.alexsbutchery.block.DrainedCarcassBlock;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.butcher.CarcassLoot;
+import com.otectus.alexsbutchery.butcher.PortableCarcass;
 import com.otectus.alexsbutchery.butcher.Stages;
 import com.otectus.alexsbutchery.compat.CompatPolicy;
 import com.otectus.alexsbutchery.compat.CompatResolver;
@@ -16,22 +18,27 @@ import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -58,19 +65,19 @@ final class CompatTestSupport {
     }
 
     static ResourceLocation id(String id) {
-        return new ResourceLocation(id);
+        return ResourceLocation.parse(id);
     }
 
     static Item item(String id) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
-        if (item == null || item == Items.AIR) throw new GameTestAssertException("item " + id + " is not registered");
+        Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(Items.AIR);
+        if (item == Items.AIR) throw new GameTestAssertException("item " + id + " is not registered");
         return item;
     }
 
     @Nullable
     static Item itemOrNull(String id) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
-        return item == null || item == Items.AIR ? null : item;
+        Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).orElse(Items.AIR);
+        return item == Items.AIR ? null : item;
     }
 
     static CompatState state(GameTestHelper h) {
@@ -109,7 +116,6 @@ final class CompatTestSupport {
         for (String provider : policy.providerPriority()) {
             if (supports.contains(provider) && ModList.get().isLoaded(provider) && policy.enabled(provider)) return provider;
         }
-        // Providers missing from the order are used only when exactly one is left; two at one priority are ambiguous.
         List<String> unlisted = supports.stream()
                 .filter(p -> !policy.providerPriority().contains(p) && ModList.get().isLoaded(p) && policy.enabled(p)).toList();
         return unlisted.size() == 1 ? unlisted.get(0) : "native";
@@ -142,7 +148,7 @@ final class CompatTestSupport {
             BlockState state = h.getBlockState(rel);
             if (!(state.getBlock() instanceof AbstractCarcassBlock block)) return out;
             MobDef def = block.def();
-            boolean fresh = !(state.getBlock() instanceof com.otectus.alexsbutchery.block.DrainedCarcassBlock);
+            boolean fresh = !(state.getBlock() instanceof DrainedCarcassBlock);
             Stages.Step step = Stages.next(def, fresh, block.stage(state));
             if (step == null) throw new GameTestAssertException(def.id() + " in state " + block.stage(state) + " has no next step");
             player.setItemInHand(InteractionHand.MAIN_HAND, step.action().needsKnife() ? butcheryItem("iron_skinning_knife") : butcheryItem("iron_cleaver"));
@@ -175,7 +181,7 @@ final class CompatTestSupport {
     /** Rolls one stage table of a carcass placed at {@code rel}, {@code rolls} times, without spawning anything. */
     static List<ItemStack> roll(GameTestHelper h, MobDef def, String stage, BlockPos rel, @Nullable Player player, ItemStack tool, int rolls) {
         BlockPos abs = h.absolutePos(rel);
-        CarcassBlockEntity carcass = h.getBlockEntity(rel) instanceof CarcassBlockEntity c ? c : null;
+        CarcassBlockEntity carcass = h.getLevel().getBlockEntity(h.absolutePos(rel)) instanceof CarcassBlockEntity c ? c : null;
         return CarcassLoot.roll(h.getLevel(), def.stageTable(stage), abs, h.getBlockState(rel), tool, player, carcass, rolls);
     }
 
@@ -190,14 +196,14 @@ final class CompatTestSupport {
         Item carcass = ModItems.of(def).carcass().get();
         for (ItemEntity e : TestSupport.items(h)) {
             if (!e.getItem().is(carcass)) continue;
-            CompoundTag tag = BlockItem.getBlockEntityData(e.getItem());
+            CompoundTag tag = PortableCarcass.blockEntityTag(e.getItem());
             return tag == null ? new CompoundTag() : tag.getCompound(CarcassBlockEntity.MOB_DATA);
         }
         throw new GameTestAssertException("no " + def.id() + " carcass item dropped; drops: " + drops(h));
     }
 
     static String key(Item item) {
-        return String.valueOf(ForgeRegistries.ITEMS.getKey(item));
+        return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
     }
 
     static String keys(Map<Item, Integer> items) {
@@ -219,26 +225,30 @@ final class CompatTestSupport {
     }
 
     /**
-     * Runs {@code body} with some loot tables of the server replaced, then puts the loaded ones back: a pack's own
-     * tables without a reload. Synchronous test bodies only.
+     * Runs {@code body} with some loot tables of the server replaced in {@link Registries#LOOT_TABLE}, then puts the
+     * loaded ones back: a pack's own tables without a reload. Synchronous test bodies only.
      */
-    @SuppressWarnings("unchecked")
-    static void withLootTables(GameTestHelper h, Map<ResourceLocation, net.minecraft.world.level.storage.loot.LootTable> tables, Runnable body) {
-        var manager = h.getLevel().getServer().getLootData();
-        java.lang.reflect.Field field = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(
-                net.minecraft.world.level.storage.loot.LootDataManager.class, "f_278415_");
+    static void withLootTables(GameTestHelper h, Map<ResourceLocation, LootTable> tables, Runnable body) {
+        Registry<LootTable> registry = h.getLevel().getServer().reloadableRegistries().get().registryOrThrow(Registries.LOOT_TABLE);
         try {
-            Map<net.minecraft.world.level.storage.loot.LootDataId<?>, Object> original = (Map<net.minecraft.world.level.storage.loot.LootDataId<?>, Object>) field.get(manager);
-            Map<net.minecraft.world.level.storage.loot.LootDataId<?>, Object> replaced = new java.util.HashMap<>(original);
-            tables.forEach((id, table) -> replaced.put(new net.minecraft.world.level.storage.loot.LootDataId<>(
-                    net.minecraft.world.level.storage.loot.LootDataType.TABLE, id), table));
-            field.set(manager, replaced);
+            Field valueField = Holder.Reference.class.getDeclaredField("value");
+            valueField.setAccessible(true);
+            Map<Holder.Reference<LootTable>, LootTable> original = new LinkedHashMap<>();
+            for (Map.Entry<ResourceLocation, LootTable> entry : tables.entrySet()) {
+                ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, entry.getKey());
+                Holder.Reference<LootTable> ref = registry.getHolder(key)
+                        .orElseThrow(() -> new IllegalStateException("Loot table holder missing: " + key));
+                original.put(ref, ref.value());
+                valueField.set(ref, entry.getValue());
+            }
             try {
                 body.run();
             } finally {
-                field.set(manager, original);
+                for (Map.Entry<Holder.Reference<LootTable>, LootTable> entry : original.entrySet()) {
+                    valueField.set(entry.getKey(), entry.getValue());
+                }
             }
-        } catch (IllegalAccessException e) {
+        } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
     }

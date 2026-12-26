@@ -1,20 +1,21 @@
 package com.otectus.alexsbutchery.compat;
 
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonSerializationContext;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.compat.profile.GroupSpec;
 import com.otectus.alexsbutchery.compat.profile.ProfileCodec;
 import com.otectus.alexsbutchery.registry.ModLootEntries;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.GsonHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.minecraft.world.level.storage.loot.LootDataId;
-import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.entries.LootPoolEntryType;
@@ -39,6 +40,16 @@ import java.util.function.Consumer;
  * it yields exactly what that table says.
  */
 public final class CompatYieldEntry extends LootPoolSingletonContainer {
+    private static final Codec<String> STAGE_CODEC = Codec.STRING.validate(stage ->
+            ProfileCodec.STAGES.contains(stage) ? DataResult.success(stage) : DataResult.error(() -> "Unknown butchering stage " + stage));
+
+    public static final MapCodec<CompatYieldEntry> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            ResourceLocation.CODEC.fieldOf("entity").forGetter(CompatYieldEntry::entity),
+            Codec.STRING.fieldOf("group").forGetter(CompatYieldEntry::group),
+            STAGE_CODEC.fieldOf("stage").forGetter(CompatYieldEntry::stage),
+            ResourceLocation.CODEC.fieldOf("fallback").forGetter(CompatYieldEntry::fallback)
+    ).and(singletonFields(instance)).apply(instance, CompatYieldEntry::new));
+
     /** No single emission exceeds this many items, split into stacks the item allows. */
     static final int MAX_EMITTED = 9 * 64;
 
@@ -48,7 +59,7 @@ public final class CompatYieldEntry extends LootPoolSingletonContainer {
     final ResourceLocation fallback;
 
     CompatYieldEntry(ResourceLocation entity, String group, String stage, ResourceLocation fallback, int weight, int quality,
-                     LootItemCondition[] conditions, LootItemFunction[] functions) {
+                     List<LootItemCondition> conditions, List<LootItemFunction> functions) {
         super(weight, quality, conditions, functions);
         this.entity = entity;
         this.group = group;
@@ -95,7 +106,9 @@ public final class CompatYieldEntry extends LootPoolSingletonContainer {
      * {@code minecraft:loot_table} entry, {@link LootTable#getRandomItemsRaw} guards against a table reaching itself.
      */
     private void rollNative(LootContext context, Consumer<ItemStack> output) {
-        context.getResolver().getLootTable(fallback).getRandomItemsRaw(context, output);
+        ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, fallback);
+        context.getResolver().get(Registries.LOOT_TABLE, key).map(Holder::value).orElse(LootTable.EMPTY)
+                .getRandomItemsRaw(context, output);
     }
 
     /** The native group's total count for this roll: what {@code native_group} gives as the provider's item. */
@@ -119,34 +132,18 @@ public final class CompatYieldEntry extends LootPoolSingletonContainer {
 
     @Override
     public void validate(ValidationContext context) {
-        super.validate(context);
-        LootDataId<LootTable> id = new LootDataId<>(LootDataType.TABLE, fallback);
-        if (context.hasVisitedElement(id)) {
+        ResourceKey<LootTable> key = ResourceKey.create(Registries.LOOT_TABLE, fallback);
+        if (!context.allowsReferences()) {
+            context.reportProblem("Uses reference to " + fallback + ", but references are not allowed");
+            return;
+        }
+        if (context.hasVisitedElement(key)) {
             context.reportProblem("Table " + fallback + " is recursively called");
-        } else {
-            context.resolver().getElementOptional(id).ifPresentOrElse(
-                    table -> table.validate(context.enterElement("->{" + fallback + "}", id)),
-                    () -> context.reportProblem("Unknown compat_yield fallback table " + fallback));
+            return;
         }
-    }
-
-    public static final class Serializer extends LootPoolSingletonContainer.Serializer<CompatYieldEntry> {
-        @Override
-        public void serializeCustom(JsonObject json, CompatYieldEntry entry, JsonSerializationContext context) {
-            super.serializeCustom(json, entry, context);
-            json.addProperty("entity", entry.entity.toString());
-            json.addProperty("group", entry.group);
-            json.addProperty("stage", entry.stage);
-            json.addProperty("fallback", entry.fallback.toString());
-        }
-
-        @Override
-        protected CompatYieldEntry deserialize(JsonObject json, JsonDeserializationContext context, int weight, int quality,
-                                               LootItemCondition[] conditions, LootItemFunction[] functions) {
-            String stage = GsonHelper.getAsString(json, "stage");
-            if (!ProfileCodec.STAGES.contains(stage)) throw new com.google.gson.JsonSyntaxException("Unknown butchering stage " + stage);
-            return new CompatYieldEntry(new ResourceLocation(GsonHelper.getAsString(json, "entity")), GsonHelper.getAsString(json, "group"),
-                    stage, new ResourceLocation(GsonHelper.getAsString(json, "fallback")), weight, quality, conditions, functions);
-        }
+        super.validate(context);
+        context.resolver().get(Registries.LOOT_TABLE, key).ifPresentOrElse(
+                table -> table.value().validate(context.enterElement("->{" + fallback + "}", key)),
+                () -> context.reportProblem("Unknown compat_yield fallback table " + fallback));
     }
 }

@@ -3,41 +3,53 @@ package com.otectus.alexsbutchery.data;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.otectus.alexsbutchery.AlexsButchery;
+import com.otectus.alexsbutchery.compat.ButcheryHooks;
 import com.otectus.alexsbutchery.def.CompatDefs;
 import com.otectus.alexsbutchery.def.ItemDefs;
 import com.otectus.alexsbutchery.def.MobDef;
+import com.otectus.alexsbutchery.recipe.RugRecipe;
 import com.otectus.alexsbutchery.registry.ModItems;
-import com.otectus.alexsbutchery.registry.ModRecipeSerializers;
 import net.mcreator.butchery.jei_recipes.TaxidermyRecipe;
+import net.minecraft.advancements.Advancement;
+import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
-import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.data.recipes.RecipeCategory;
+import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
 import net.minecraft.data.recipes.SimpleCookingRecipeBuilder;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Cooking for every meat family, Butchery taxidermy (wheat + head + the right empty mount) for every head, pelt rugs,
- * and the recipes that only load beside another mod: Immersive Tanning hide mounting, the Farmer's Delight cutting
- * board, and one-way conversions of our meats and shells into a cooking addon's equivalents.
+ * and conditional companion-mod recipes ({@link Conditional}: Immersive Tanning hide mounting, Farmer's Delight cutting
+ * board, and one-way conversions of our meats and shells into a cooking addon's equivalents).
  */
 final class ModRecipes extends RecipeProvider {
 
-    ModRecipes(PackOutput output) {
-        super(output);
+    ModRecipes(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
+        super(output, registries);
     }
 
     @Override
-    protected void buildRecipes(Consumer<FinishedRecipe> out) {
+    protected void buildRecipes(RecipeOutput out) {
         for (ItemDefs.ItemDef raw : ItemDefs.meatFamilies()) {
             Item rawItem = ModItems.simple(raw.id()).get();
             Item cooked = ModItems.simple(raw.cookedId()).get();
@@ -49,213 +61,150 @@ final class ModRecipes extends RecipeProvider {
             SimpleCookingRecipeBuilder.campfireCooking(Ingredient.of(rawItem), RecipeCategory.FOOD, cooked, 0.35F, 600)
                     .unlockedBy(unlock, has(rawItem)).save(out, AlexsButchery.id("cooking/" + raw.cookedId() + "_campfire"));
         }
-        hideMounting(out, "small", List.of("rattlesnake_skin", "caiman_hide", "raccoon_pelt", "skunk_pelt", "tasmanian_devil_pelt", "platypus_pelt"));
-        hideMounting(out, "medium", List.of("grizzly_pelt", "gazelle_hide", "gorilla_hide", "tiger_pelt", "snow_leopard_pelt", "maned_wolf_pelt",
-                "anteater_hide", "gelada_pelt", "dropbear_pelt", "froststalker_hide", "tusklin_hide", "endergrade_hide", "anaconda_skin",
-                "komodo_hide", "crocodile_hide", "seal_skin", "shark_skin"));
-        hideMounting(out, "large", List.of("elephant_hide", "rhino_hide", "bison_hide", "moose_hide", "cosmaw_hide", "laviathan_hide",
-                "orca_hide", "whale_hide", "sea_bear_hide"));
+        RecipeOutput rugOut = new RecipeOutput() {
+            @Override
+            public void accept(ResourceLocation id, Recipe<?> recipe, @Nullable AdvancementHolder advancement, ICondition... conditions) {
+                out.accept(id, new RugRecipe((ShapedRecipe) recipe), advancement, conditions);
+            }
+
+            @Override
+            @SuppressWarnings("removal")
+            public Advancement.Builder advancement() {
+                return out.advancement();
+            }
+        };
         for (ModItems.Entries e : ModItems.all()) {
             if (e.rug() == null || e.head() == null) continue;
             Item skin = ModItems.simple(e.def().rug()).get();
-            // Butchery's bear rug asks five skins of a mob that drops one to three; ours drop one or two, so three.
-            // Written as alexsbutchery:rug, the shaped recipe whose rug keeps the head's appearance.
             ShapedRecipeBuilder.shaped(RecipeCategory.DECORATIONS, e.rug().get())
                     .pattern("aba").pattern(" a ")
                     .define('a', skin).define('b', e.head().get())
                     .unlockedBy("has_" + e.def().rug(), has(skin))
-                    .save(recipe -> out.accept(new WithSerializer(recipe, ModRecipeSerializers.RUG.get())), AlexsButchery.id("rug/" + e.def().id() + "_rug"));
+                    .save(rugOut, AlexsButchery.id("rug/" + e.def().id() + "_rug"));
         }
-        cutting(out);
-        for (CompatDefs.Equivalence e : CompatDefs.equivalences()) out.accept(new Conversion(e));
         for (ModItems.Entries e : ModItems.all()) {
             if (e.head() == null || e.mount() == null) continue;
             MobDef def = e.def();
-            out.accept(new Taxidermy(AlexsButchery.id("taxidermy/" + def.id() + "_head_mount"),
-                    ForgeRegistries.ITEMS.getKey(e.head().get()),
-                    new ResourceLocation("butchery", def.mount().butcheryMount),
-                    ForgeRegistries.ITEMS.getKey(e.mount().get())));
+            NonNullList<Ingredient> ingredients = NonNullList.of(Ingredient.EMPTY,
+                    Ingredient.of(Items.WHEAT),
+                    Ingredient.of(e.head().get()),
+                    Ingredient.of(ButcheryHooks.emptyMount(def.mount().butcheryMount)));
+            out.accept(AlexsButchery.id("taxidermy/" + def.id() + "_head_mount"),
+                    new TaxidermyRecipe(new ItemStack(e.mount().get(), 1), ingredients), null);
         }
     }
 
     /**
-     * Farmer's Delight's knife on the cutting board turns our meats into its own generic cuts (minced beef, chicken
-     * cuts, bacon, cod slices), as Butchery does for its beef, pork and mutton cuts, so its recipes can use them.
-     * Slab meats of the largest animals give three; only loaded when Farmer's Delight is present.
+     * Emits conditional recipes targeting optional companion mods whose serializers or items are not loaded during
+     * standalone {@code runData}. Uses NeoForge 1.21.1's {@code neoforge:conditions} ({@code neoforge:mod_loaded}),
+     * singular {@code data/alexsbutchery/recipe/} paths, and 1.21.1 {@code ItemStack} / {@code DataComponentIngredient}
+     * codecs.
      */
-    private static void cutting(Consumer<FinishedRecipe> out) {
-        String mince = "farmersdelight:minced_beef";
-        String cuts = "farmersdelight:chicken_cuts";
-        for (String meat : List.of("venison", "big_cat_meat", "bear_meat", "primate_meat", "bushmeat", "seal_meat", "cosmaw_meat",
-                "endergrade_meat", "straddler_meat", "froststalker_meat")) {
-            out.accept(new Cutting("raw_" + meat, mince, 2));
-        }
-        for (String meat : List.of("whale_meat", "elephant_meat", "rhino_meat", "laviathan_meat")) out.accept(new Cutting("raw_" + meat, mince, 3));
-        for (String meat : List.of("game_bird", "emu_meat", "reptile_meat")) out.accept(new Cutting("raw_" + meat, cuts, 2));
-        out.accept(new Cutting("raw_tusklin_meat", "farmersdelight:bacon", 2));
-        out.accept(new Cutting("raw_shark_meat", "farmersdelight:cod_slice", 2));
-    }
+    static final class Conditional implements DataProvider {
+        private final PackOutput output;
 
-    /** A generated recipe written with another (compatible) serializer; everything else as generated. */
-    private record WithSerializer(FinishedRecipe recipe, RecipeSerializer<?> serializer) implements FinishedRecipe {
-        @Override
-        public void serializeRecipeData(JsonObject json) {
-            recipe.serializeRecipeData(json);
+        Conditional(PackOutput output) {
+            this.output = output;
         }
 
         @Override
-        public ResourceLocation getId() {
-            return recipe.getId();
+        public CompletableFuture<?> run(CachedOutput cache) {
+            List<CompletableFuture<?>> writes = new ArrayList<>();
+            Path root = output.getOutputFolder(PackOutput.Target.DATA_PACK).resolve(AlexsButchery.MOD_ID).resolve("recipe");
+
+            save(cache, writes, root, "immersive_tanning/hide_mounting_small",
+                    hideMounting("small", List.of("rattlesnake_skin", "caiman_hide", "raccoon_pelt", "skunk_pelt", "tasmanian_devil_pelt", "platypus_pelt")));
+            save(cache, writes, root, "immersive_tanning/hide_mounting_medium",
+                    hideMounting("medium", List.of("grizzly_pelt", "gazelle_hide", "gorilla_hide", "tiger_pelt", "snow_leopard_pelt", "maned_wolf_pelt",
+                            "anteater_hide", "gelada_pelt", "dropbear_pelt", "froststalker_hide", "tusklin_hide", "endergrade_hide", "anaconda_skin",
+                            "komodo_hide", "crocodile_hide", "seal_skin", "shark_skin")));
+            save(cache, writes, root, "immersive_tanning/hide_mounting_large",
+                    hideMounting("large", List.of("elephant_hide", "rhino_hide", "bison_hide", "moose_hide", "cosmaw_hide", "laviathan_hide",
+                            "orca_hide", "whale_hide", "sea_bear_hide")));
+
+            String mince = "farmersdelight:minced_beef";
+            String cuts = "farmersdelight:chicken_cuts";
+            for (String meat : List.of("venison", "big_cat_meat", "bear_meat", "primate_meat", "bushmeat", "seal_meat", "cosmaw_meat",
+                    "endergrade_meat", "straddler_meat", "froststalker_meat")) {
+                save(cache, writes, root, "farmersdelight/cutting/raw_" + meat, cutting("raw_" + meat, mince, 2));
+            }
+            for (String meat : List.of("whale_meat", "elephant_meat", "rhino_meat", "laviathan_meat")) {
+                save(cache, writes, root, "farmersdelight/cutting/raw_" + meat, cutting("raw_" + meat, mince, 3));
+            }
+            for (String meat : List.of("game_bird", "emu_meat", "reptile_meat")) {
+                save(cache, writes, root, "farmersdelight/cutting/raw_" + meat, cutting("raw_" + meat, cuts, 2));
+            }
+            save(cache, writes, root, "farmersdelight/cutting/raw_tusklin_meat", cutting("raw_tusklin_meat", "farmersdelight:bacon", 2));
+            save(cache, writes, root, "farmersdelight/cutting/raw_shark_meat", cutting("raw_shark_meat", "farmersdelight:cod_slice", 2));
+
+            for (CompatDefs.Equivalence eq : CompatDefs.equivalences()) {
+                ResourceLocation id = CompatDefs.equivalenceRecipe(eq);
+                save(cache, writes, root, id.getPath(), conversion(eq));
+            }
+            return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
         }
 
-        @Override
-        public RecipeSerializer<?> getType() {
-            return serializer;
+        private static void save(CachedOutput cache, List<CompletableFuture<?>> writes, Path root, String relPath, JsonObject json) {
+            writes.add(DataProvider.saveStable(cache, json, root.resolve(relPath + ".json")));
         }
 
-        @Nullable
-        @Override
-        public JsonObject serializeAdvancement() {
-            return recipe.serializeAdvancement();
-        }
-
-        @Nullable
-        @Override
-        public ResourceLocation getAdvancementId() {
-            return recipe.getAdvancementId();
-        }
-    }
-
-    private record Cutting(String raw, String result, int count) implements FinishedRecipe {
-        @Override
-        public JsonObject serializeRecipe() {
-            JsonObject json = new JsonObject();
-            json.addProperty("type", "farmersdelight:cutting");
+        private static JsonArray modLoadedCondition(String modid) {
             JsonArray conditions = new JsonArray();
             JsonObject loaded = new JsonObject();
-            loaded.addProperty("type", "forge:mod_loaded");
-            loaded.addProperty("modid", "farmersdelight");
+            loaded.addProperty("type", "neoforge:mod_loaded");
+            loaded.addProperty("modid", modid);
             conditions.add(loaded);
-            json.add("conditions", conditions);
+            return conditions;
+        }
+
+        private static JsonObject cutting(String raw, String result, int count) {
+            JsonObject json = new JsonObject();
+            json.add("neoforge:conditions", modLoadedCondition("farmersdelight"));
+            json.addProperty("type", "farmersdelight:cutting");
             JsonArray ingredients = new JsonArray();
             JsonObject ingredient = new JsonObject();
             ingredient.addProperty("item", AlexsButchery.id(raw).toString());
             ingredients.add(ingredient);
             json.add("ingredients", ingredients);
             JsonObject tool = new JsonObject();
-            tool.addProperty("tag", "forge:tools/knives");
+            tool.addProperty("tag", "c:tools/knife");
             json.add("tool", tool);
             JsonArray results = new JsonArray();
-            JsonObject item = new JsonObject();
-            item.addProperty("item", result);
-            item.addProperty("count", count);
-            results.add(item);
+            JsonObject entry = new JsonObject();
+            JsonObject stack = new JsonObject();
+            stack.addProperty("id", result);
+            stack.addProperty("count", count);
+            entry.add("item", stack);
+            results.add(entry);
             json.add("result", results);
             return json;
         }
 
-        @Override
-        public void serializeRecipeData(JsonObject json) {}
-
-        @Override
-        public ResourceLocation getId() {
-            return AlexsButchery.id("farmersdelight/cutting/" + raw);
-        }
-
-        @Override
-        public RecipeSerializer<?> getType() {
-            return RecipeSerializer.SHAPELESS_RECIPE;
-        }
-
-        @Nullable
-        @Override
-        public JsonObject serializeAdvancement() {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ResourceLocation getAdvancementId() {
-            return null;
-        }
-    }
-
-    /**
-     * One-way conversion of a stack of our item into the cooking addon's equivalent (raw to raw, cooked to cooked), so
-     * meat from before the addon was installed reaches its recipes. A stack carrying item data does not convert. Only for items that are the same product whatever
-     * creature they came from (see {@link CompatDefs}); loaded only with the addon, and removed at runtime when the
-     * server disables that provider or runs in native mode.
-     */
-    private record Conversion(CompatDefs.Equivalence equivalence) implements FinishedRecipe {
-        @Override
-        public JsonObject serializeRecipe() {
+        private static JsonObject conversion(CompatDefs.Equivalence equivalence) {
             JsonObject json = new JsonObject();
+            json.add("neoforge:conditions", modLoadedCondition(equivalence.provider()));
             json.addProperty("type", "minecraft:crafting_shapeless");
-            JsonArray conditions = new JsonArray();
-            JsonObject loaded = new JsonObject();
-            loaded.addProperty("type", "forge:mod_loaded");
-            loaded.addProperty("modid", equivalence.provider());
-            conditions.add(loaded);
-            json.add("conditions", conditions);
             json.addProperty("category", "misc");
             json.addProperty("group", AlexsButchery.MOD_ID + "_compat");
-            // Forge's strict ingredient: only a stack without item data converts, so no custom data is silently lost.
             JsonArray ingredients = new JsonArray();
             JsonObject ingredient = new JsonObject();
-            ingredient.addProperty("type", "forge:nbt");
-            ingredient.addProperty("item", AlexsButchery.id(equivalence.ours()).toString());
-            ingredient.addProperty("count", 1);
+            ingredient.addProperty("type", "neoforge:components");
+            ingredient.addProperty("items", AlexsButchery.id(equivalence.ours()).toString());
+            ingredient.add("components", new JsonObject());
+            ingredient.addProperty("strict", true);
             ingredients.add(ingredient);
             json.add("ingredients", ingredients);
             JsonObject result = new JsonObject();
-            result.addProperty("item", equivalence.theirs().toString());
+            result.addProperty("id", equivalence.theirs().toString());
             result.addProperty("count", 1);
             json.add("result", result);
             return json;
         }
 
-        @Override
-        public void serializeRecipeData(JsonObject json) {}
-
-        @Override
-        public ResourceLocation getId() {
-            return CompatDefs.equivalenceRecipe(equivalence);
-        }
-
-        @Override
-        public RecipeSerializer<?> getType() {
-            return RecipeSerializer.SHAPELESS_RECIPE;
-        }
-
-        @Nullable
-        @Override
-        public JsonObject serializeAdvancement() {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ResourceLocation getAdvancementId() {
-            return null;
-        }
-    }
-
-    /** Immersive Tanning accepts our skins as raw hides of a size; only loaded when that mod is present. */
-    private static void hideMounting(Consumer<FinishedRecipe> out, String size, List<String> skins) {
-        out.accept(new HideMounting(AlexsButchery.id("immersive_tanning/hide_mounting_" + size), size, skins));
-    }
-
-    private record HideMounting(ResourceLocation id, String size, List<String> skins) implements FinishedRecipe {
-        @Override
-        public JsonObject serializeRecipe() {
+        private static JsonObject hideMounting(String size, List<String> skins) {
             JsonObject json = new JsonObject();
+            json.add("neoforge:conditions", modLoadedCondition("immersive_tanning"));
             json.addProperty("type", "immersive_tanning:hide_mounting");
-            JsonArray conditions = new JsonArray();
-            JsonObject loaded = new JsonObject();
-            loaded.addProperty("type", "forge:mod_loaded");
-            loaded.addProperty("modid", "immersive_tanning");
-            conditions.add(loaded);
-            json.add("conditions", conditions);
             JsonArray ingredient = new JsonArray();
             for (String skin : skins) {
                 JsonObject o = new JsonObject();
@@ -268,71 +217,8 @@ final class ModRecipes extends RecipeProvider {
         }
 
         @Override
-        public void serializeRecipeData(JsonObject json) {}
-
-        @Override
-        public ResourceLocation getId() {
-            return id;
-        }
-
-        @Override
-        public RecipeSerializer<?> getType() {
-            return RecipeSerializer.SHAPELESS_RECIPE;
-        }
-
-        @Nullable
-        @Override
-        public JsonObject serializeAdvancement() {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ResourceLocation getAdvancementId() {
-            return null;
-        }
-    }
-
-    private record Taxidermy(ResourceLocation id, ResourceLocation head, ResourceLocation emptyMount, ResourceLocation output) implements FinishedRecipe {
-        @Override
-        public void serializeRecipeData(JsonObject json) {
-            JsonArray ingredients = new JsonArray();
-            ingredients.add(item("minecraft:wheat"));
-            ingredients.add(item(head.toString()));
-            ingredients.add(item(emptyMount.toString()));
-            json.add("ingredients", ingredients);
-            JsonObject result = new JsonObject();
-            result.addProperty("item", output.toString());
-            result.addProperty("count", 1);
-            json.add("output", result);
-        }
-
-        private static JsonObject item(String id) {
-            JsonObject o = new JsonObject();
-            o.addProperty("item", id);
-            return o;
-        }
-
-        @Override
-        public ResourceLocation getId() {
-            return id;
-        }
-
-        @Override
-        public RecipeSerializer<?> getType() {
-            return TaxidermyRecipe.Serializer.INSTANCE;
-        }
-
-        @Nullable
-        @Override
-        public JsonObject serializeAdvancement() {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ResourceLocation getAdvancementId() {
-            return null;
+        public String getName() {
+            return "Alex's Butchery conditional companion recipes";
         }
     }
 }

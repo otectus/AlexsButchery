@@ -19,12 +19,12 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,13 +122,13 @@ public final class CarcassPolicyTests {
                 if (event.getEntity() == elephant) event.getDrops().add(new ItemEntity(h.getLevel(), elephant.getX(), elephant.getY(),
                         elephant.getZ(), new ItemStack(Items.DIAMOND)));
             };
-            MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, BlockEvent.EntityPlaceEvent.class, protect);
-            MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDropsEvent.class, ordinaryDrop);
+            NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, BlockEvent.EntityPlaceEvent.class, protect);
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDropsEvent.class, ordinaryDrop);
             try {
                 TestSupport.kill(h, elephant, player);
             } finally {
-                MinecraftForge.EVENT_BUS.unregister(protect);
-                MinecraftForge.EVENT_BUS.unregister(ordinaryDrop);
+                NeoForge.EVENT_BUS.unregister(protect);
+                NeoForge.EVENT_BUS.unregister(ordinaryDrop);
             }
             h.assertTrue(h.getBlockState(ORIGIN).isAir(), "the refused destination was rolled back to air");
             h.assertTrue(count(h, ModItems.of(ELEPHANT).carcass().get()) == 0, "failure did not fall back to a carcass item");

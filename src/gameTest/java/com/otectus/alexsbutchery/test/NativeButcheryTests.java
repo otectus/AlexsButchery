@@ -1,10 +1,12 @@
 package com.otectus.alexsbutchery.test;
 
+import com.google.gson.JsonParser;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.compat.NativeButchery;
 import net.mcreator.butchery.configuration.ButcheryconfigConfiguration;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -24,10 +26,12 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -38,9 +42,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Jade guidance for Butchery's own carcasses (review finding AB-04), checked against the installed Butchery: every
- * native carcass or corpse the registry holds is described or deliberately left out, every step the table recommends does
- * what the table says when Butchery's real handlers run it, and bleeding shows as bleeding until Butchery's timer drains it.
+ * Jade guidance for Butchery's own carcasses (review finding AB-04), checked against the installed Butchery.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -50,26 +52,24 @@ public final class NativeButcheryTests {
     public static void everyNativeCarcassIsDescribedOrExcluded(GameTestHelper h) {
         h.assertTrue(NativeButchery.version() != null, "the installed Butchery is one the table was verified with: " + NativeButchery.verifiedVersions());
         Set<ResourceLocation> natives = new TreeSet<>();
-        for (Block block : NativeButcheryProbe.candidates()) natives.add(ForgeRegistries.BLOCKS.getKey(block));
-        // Every block a recorded step leads to is described too (a drained villager is neither named nor tagged a carcass).
+        for (Block block : NativeButcheryProbe.candidates()) natives.add(BuiltInRegistries.BLOCK.getKey(block));
         for (NativeButchery.Descriptor d : NativeButchery.descriptors().values()) for (NativeButchery.Node n : d.nodes()) {
-            if (n.to() != null && !n.to().equals("removed")) natives.add(new ResourceLocation(n.to().substring(0, n.to().indexOf('@'))));
+            if (n.to() != null && !n.to().equals("removed")) natives.add(ResourceLocation.parse(n.to().substring(0, n.to().indexOf('@'))));
         }
         List<String> missing = new ArrayList<>();
         for (ResourceLocation id : natives) {
             if (!NativeButchery.descriptors().containsKey(id) && !NativeButchery.excluded().containsKey(id)) missing.add(id.toString());
         }
         h.assertTrue(missing.isEmpty(), missing.size() + " native carcasses have no guidance and no reason: " + missing);
-        List<String> stale = NativeButchery.descriptors().keySet().stream().filter(id -> !ForgeRegistries.BLOCKS.containsKey(id)).map(String::valueOf).toList();
+        List<String> stale = NativeButchery.descriptors().keySet().stream()
+                .filter(id -> !BuiltInRegistries.BLOCK.containsKey(id)).map(String::valueOf).toList();
         h.assertTrue(stale.isEmpty(), "the table names blocks this Butchery does not register: " + stale);
         h.assertTrue(natives.size() > 150, "the native set was found (" + natives.size() + ")");
-        // Player corpses stay with Butchery 5.3's own Jade line.
-        h.assertTrue(NativeButchery.excluded().containsKey(new ResourceLocation("butchery:playercorpse")), "player corpses are left to Butchery");
+        h.assertTrue(NativeButchery.excluded().containsKey(ResourceLocation.parse("butchery:playercorpse")), "player corpses are left to Butchery");
         h.assertTrue(NativeButchery.of(TestSupport.butcheryBlock("playercorpse")) == null, "and get no lines from this mod");
         h.succeed();
     }
 
-    /** Every tool and action the table names has an English line. */
     @GameTest(template = "empty")
     public static void everyTableLineIsTranslated(GameTestHelper h) {
         Set<String> keys = new TreeSet<>();
@@ -89,18 +89,10 @@ public final class NativeButcheryTests {
         h.succeed();
     }
 
-    // ---- replaying every recorded step ---------------------------------------------------------------------------
-
     private record Job(String block, NativeButchery.Node node) {}
 
     private static final int LANES = 7, SPACING = 9, WAIT = 3, COOLDOWN = 40;
 
-    /**
-     * Every node with a tool step, set up as recorded (state, persistent flags, Butchery's hook above), clicked with that
-     * tool through the server's use path with Instant Bleeding on, and compared with the node the table says it leads to.
-     * Lanes rest between steps so Butchery's queued work (a cat's skinning, the wither crumbling) never reaches another.
-     */
-    // Its own batch: Instant Bleeding stays on for the whole replay, which no other test may run beside.
     @GameTest(template = "empty", timeoutTicks = 6000, batch = "native_replay")
     public static void everyRecommendedStepDoesWhatTheTableSays(GameTestHelper h) {
         ServerLevel level = h.getLevel();
@@ -141,14 +133,15 @@ public final class NativeButcheryTests {
                 busy = true;
                 lane.job()[0] = next;
                 reset(level, lane.pos());
-                Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation(next.block()));
+                ResourceLocation blockId = ResourceLocation.parse(next.block());
+                Block block = BuiltInRegistries.BLOCK.get(blockId);
                 IntegerProperty property = NativeButcheryProbe.stateProperty(block);
                 BlockState state = property == null ? block.defaultBlockState() : block.defaultBlockState().setValue(property, next.node().state());
                 level.setBlock(lane.pos(), state, 3);
                 BlockEntity be = level.getBlockEntity(lane.pos());
                 if (be != null) {
                     CompoundTag persistent = be.getPersistentData();
-                    for (String flag : NativeButchery.descriptors().get(new ResourceLocation(next.block())).watch()) persistent.remove(flag);
+                    for (String flag : NativeButchery.descriptors().get(blockId).watch()) persistent.remove(flag);
                     next.node().flags().forEach(persistent::putDouble);
                 }
                 ItemStack tool = switch (next.node().next().tool()) {
@@ -175,11 +168,10 @@ public final class NativeButcheryTests {
         });
     }
 
-    /** The node a lane holds now, in the table's terms: block, state and the block's watched flags, or "removed". */
     static String observe(ServerLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        ResourceLocation id = ForgeRegistries.BLOCKS.getKey(state.getBlock());
-        if (state.isAir() || new ResourceLocation("butchery:metal_tray").equals(id)) return "removed";
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (state.isAir() || ResourceLocation.parse("butchery:metal_tray").equals(id)) return "removed";
         int value = NativeButchery.state(state);
         StringBuilder key = new StringBuilder(id + "@" + (value < 0 ? "-" : String.valueOf(value)) + "{");
         NativeButchery.Descriptor d = NativeButchery.descriptors().get(id);
@@ -201,14 +193,6 @@ public final class NativeButcheryTests {
         level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(4)).forEach(ItemEntity::discard);
     }
 
-    // ---- bleeding on Butchery's own timer -------------------------------------------------------------------------
-
-    /**
-     * A hung chicken bled with Instant Bleeding off: Butchery only sets {@code isBleeding} and drains it on its own
-     * timer (queued work in 5.2, a persistent {@code Timer} its tick counts in 5.3, whose length differs per procedure), so
-     * the guidance says "Bleeding..." (no percentage) until the drained chicken asks for its head.
-     */
-    // Butchery 5.2 drains a chicken after 225 ticks, 5.3 counts a Timer to 900.
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void nativeBleedingIsShownUntilButcheryDrainsIt(GameTestHelper h) {
         BlockPos at = new BlockPos(2, 2, 2);
@@ -244,15 +228,14 @@ public final class NativeButcheryTests {
                 .thenSucceed();
     }
 
-    /** This mod's English lines, as shipped. */
     static Map<String, String> english() {
         try (var in = NativeButcheryTests.class.getResourceAsStream("/assets/alexsbutchery/lang/en_us.json")) {
             if (in == null) throw new IllegalStateException("no en_us.json on the classpath");
             Map<String, String> out = new TreeMap<>();
-            com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
+            JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject()
                     .entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsString()));
             return out;
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -261,7 +244,6 @@ public final class NativeButcheryTests {
         return lines.stream().map(c -> c.getContents() instanceof TranslatableContents t ? t.getKey() : c.getString()).toList();
     }
 
-    /** The translation keys of a line's arguments. */
     static List<String> args(Component line) {
         List<String> out = new ArrayList<>();
         if (line.getContents() instanceof TranslatableContents t) {

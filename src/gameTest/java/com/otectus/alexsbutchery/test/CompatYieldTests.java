@@ -3,30 +3,39 @@ package com.otectus.alexsbutchery.test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.compat.CompatPolicy;
 import com.otectus.alexsbutchery.compat.CompatState;
 import com.otectus.alexsbutchery.compat.CompatView;
+import com.otectus.alexsbutchery.compat.profile.ProfileLoader;
 import com.otectus.alexsbutchery.def.Drop;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.def.MobDefs;
 import net.mcreator.butchery.configuration.ButcheryconfigConfiguration;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,8 +43,8 @@ import java.util.Set;
 
 import static com.otectus.alexsbutchery.test.CompatTestSupport.AD;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.AMD;
-import static com.otectus.alexsbutchery.test.CompatTestSupport.amd;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.ad;
+import static com.otectus.alexsbutchery.test.CompatTestSupport.amd;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.drops;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.expectedMeatProvider;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.item;
@@ -49,9 +58,7 @@ import static com.otectus.alexsbutchery.test.TestSupport.butcheryItem;
 import static com.otectus.alexsbutchery.test.TestSupport.clearItems;
 
 /**
- * What carcasses yield with each set of cooking addons: real kills processed stage by stage, rule by rule. Every test
- * computes its expectation from the loaded mods, so the same tests prove the core, Farmer's Delight, Alex's Mobs
- * Delight, Alex's Delight and both-addons profiles; policy variants run synchronously under temporary rules.
+ * What carcasses yield with each set of cooking addons: real kills processed stage by stage, rule by rule.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -62,7 +69,6 @@ public final class CompatYieldTests {
             "butchery:raw_tbone_steak", "butchery:raw_rump_steak");
     private static final Set<String> CUT_STAGES = Set.of(MobDef.CUT_1, MobDef.CUT_2, MobDef.CUT_3);
 
-    /** Every meat item any provider could give a creature: what must not appear besides the expected one. */
     private static Set<String> allMeats(String mob) {
         return switch (mob) {
             case "grizzly_bear" -> Set.of("alexsbutchery:raw_bear_meat", "alexsmobsdelight:raw_bear_meat");
@@ -85,7 +91,6 @@ public final class CompatYieldTests {
         };
     }
 
-    /** Side products that must survive any provider: each creature's hide, fur, scutes, fat, hooves and bones. */
     private static Set<String> sideProducts(String mob) {
         return switch (mob) {
             case "grizzly_bear" -> Set.of("alexsbutchery:grizzly_pelt", "alexsmobs:bear_fur", "butchery:animal_fat", "minecraft:bone", "alexsbutchery:grizzly_bear_head");
@@ -155,7 +160,6 @@ public final class CompatYieldTests {
         }
     }
 
-    /** Shared inputs are never converted: other reptiles, birds and fish keep their own products whatever is installed. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void speciesIsolation(GameTestHelper h) {
         var player = TestSupport.player(h);
@@ -175,7 +179,6 @@ public final class CompatYieldTests {
         BlockPos fish = CompatTestSupport.placeReady(h, mob("catfish"), ORIGIN, new CompoundTag());
         Map<Item, Integer> catfish = CompatTestSupport.total(CompatTestSupport.process(h, fish, player));
         h.assertTrue(catfish.containsKey(item("alexsmobs:raw_catfish")), "a catfish stays Alex's Mobs' raw catfish: " + keys(catfish));
-        // No rule anywhere yields bison meat or steaks for another creature, nor treats generic items as a species product.
         for (CompatState.Key key : state(h).resolutions().keySet()) {
             if (key.entity().getPath().equals("bison")) continue;
             for (CompatState.Choice c : state(h).resolutions().get(key).chain()) {
@@ -186,7 +189,6 @@ public final class CompatYieldTests {
         h.succeed();
     }
 
-    /** The shrimp tail follows the saved Variant; an old snapshot without one, or an unknown value, keeps the native tail. */
     @GameTest(template = "empty")
     public static void shrimpTailFollowsSavedVariant(GameTestHelper h) {
         MobDef def = mob("mantis_shrimp");
@@ -205,7 +207,6 @@ public final class CompatYieldTests {
         h.succeed();
     }
 
-    /** Looting adds whole rolls of the stage table (Butchery's rule); the compat entry is not multiplied again. */
     @GameTest(template = "empty")
     public static void lootingAddsRollsOnly(GameTestHelper h) {
         var looting = ButcheryconfigConfiguration.LOOTING_ENCHANT;
@@ -215,17 +216,17 @@ public final class CompatYieldTests {
             MobDef emu = mob("emu");
             CompatTestSupport.placeReady(h, emu, ORIGIN, new CompoundTag());
             ItemStack cleaver = butcheryItem("iron_cleaver");
-            cleaver.enchant(Enchantments.MOB_LOOTING, 3);
+            TestSupport.enchant(h, cleaver, Enchantments.LOOTING, 3);
             var player = TestSupport.player(h);
             player.setItemInHand(InteractionHand.MAIN_HAND, cleaver);
             clearItems(h);
-            TestSupport.use(h, ORIGIN, player); // head
+            TestSupport.use(h, ORIGIN, player);
             clearItems(h);
             player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_skinning_knife"));
-            TestSupport.use(h, ORIGIN, player); // pluck
+            TestSupport.use(h, ORIGIN, player);
             clearItems(h);
             player.setItemInHand(InteractionHand.MAIN_HAND, cleaver);
-            TestSupport.use(h, ORIGIN, player); // first cut, 4 rolls
+            TestSupport.use(h, ORIGIN, player);
             Map<Item, Integer> cut = drops(h);
             if (expectedMeatProvider("emu", state(h).policy()).equals(AMD)) {
                 h.assertTrue(cut.getOrDefault(item("alexsmobsdelight:raw_emu"), 0) == 4, "Looting III: four rolls of one whole emu, got " + keys(cut));
@@ -240,7 +241,6 @@ public final class CompatYieldTests {
         h.succeed();
     }
 
-    /** Explicit budgets: whole bison meat per cut, one whole bird, two to three bunfungus legs; never above the stack size. */
     @GameTest(template = "empty")
     public static void yieldBudgetsHold(GameTestHelper h) {
         CompatState rules = state(h);
@@ -288,37 +288,33 @@ public final class CompatYieldTests {
         h.succeed();
     }
 
-    /**
-     * With no provider (absent, disabled or native mode) every generated stage table plus its internal native tables
-     * is exactly the mob table's drop list: the same items, counts and chances, pool for pool, side products included.
-     */
     @GameTest(template = "empty")
     public static void nativeDistributionsMatchTheMobTable(GameTestHelper h) {
-        var loot = h.getLevel().getServer().getLootData();
+        ReloadableServerRegistries.Holder loot = h.getLevel().getServer().reloadableRegistries();
         int checked = 0;
         for (MobDef def : MobDefs.all()) {
             for (Map.Entry<String, List<Drop>> stage : def.drops().entrySet()) {
                 List<String> generated = new ArrayList<>();
-                JsonObject table = json(loot.getLootTable(def.stageTable(stage.getKey())));
+                JsonObject table = json(loot, loot.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, def.stageTable(stage.getKey()))));
                 for (JsonElement pool : table.getAsJsonArray("pools")) {
                     JsonObject entry = pool.getAsJsonObject().getAsJsonArray("entries").get(0).getAsJsonObject();
                     if (entry.get("type").getAsString().equals("alexsbutchery:compat_yield")) {
                         h.assertTrue(entry.get("stage").getAsString().equals(stage.getKey()) && entry.get("entity").getAsString().equals(def.entity().toString()),
                                 def.id() + "/" + stage.getKey() + ": the entry names its own creature and stage");
-                        JsonObject fallback = json(loot.getLootTable(new ResourceLocation(entry.get("fallback").getAsString())));
+                        ResourceLocation fallbackId = ResourceLocation.parse(entry.get("fallback").getAsString());
+                        JsonObject fallback = json(loot, loot.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, fallbackId)));
                         for (JsonElement p : fallback.getAsJsonArray("pools")) generated.add(describe(p.getAsJsonObject(), entry.get("group").getAsString()));
                     } else generated.add(describe(pool.getAsJsonObject(), null));
                 }
                 List<String> declared = new ArrayList<>();
                 for (Drop drop : stage.getValue()) declared.add(drop.item() + " " + drop.min() + "-" + drop.max() + " @" + drop.chance()
                         + (drop.needs() == null ? "" : " needs " + drop.needs()) + (drop.group() == null ? "" : " [" + drop.group() + "]"));
-                h.assertTrue(new java.util.HashSet<>(generated).equals(new java.util.HashSet<>(declared)) && generated.size() == declared.size(),
+                h.assertTrue(new HashSet<>(generated).equals(new HashSet<>(declared)) && generated.size() == declared.size(),
                         def.id() + "/" + stage.getKey() + ": generated " + generated + " but the mob table says " + declared);
                 checked++;
             }
         }
         h.assertTrue(checked > 300, "every stage table checked, " + checked);
-        // And rolled: native mode gives only declared items within their ranges.
         CompatState nativeRules = CompatTestSupport.with(h, state(h).policy().withPreferExternal(false));
         CompatState.withState(h.getLevel().getServer(), nativeRules, () -> {
             MobDef bison = mob("bison");
@@ -330,7 +326,8 @@ public final class CompatYieldTests {
                         int n = got.getOrDefault(item(drop.item().toString()), 0);
                         h.assertTrue(n >= drop.min() && n <= drop.max(), "native bison " + stage + " " + drop.item() + " " + n);
                     }
-                    for (Item it : got.keySet()) h.assertTrue(bison.drops().get(stage).stream().anyMatch(d -> d.item().equals(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(it))),
+                    for (Item it : got.keySet()) h.assertTrue(bison.drops().get(stage).stream()
+                                    .anyMatch(d -> d.item().equals(BuiltInRegistries.ITEM.getKey(it))),
                             "native bison " + stage + " yields only declared items, got " + key(it));
                 }
             }
@@ -338,10 +335,6 @@ public final class CompatYieldTests {
         h.succeed();
     }
 
-    /**
-     * A pack's own stage tables: a plain replacement yields exactly what it says (no compatibility entry, nothing
-     * rewritten afterwards) and is described exactly; one with logic that cannot be summarised is labelled custom.
-     */
     @GameTest(template = "empty")
     public static void packStageTablesAreLeftAsWritten(GameTestHelper h) {
         MobDef komodo = mob("komodo_dragon");
@@ -354,51 +347,54 @@ public final class CompatYieldTests {
             CompatTestSupport.placeReady(h, komodo, ORIGIN, new CompoundTag());
             for (int i = 0; i < 10; i++) {
                 Map<Item, Integer> got = CompatTestSupport.totals(CompatTestSupport.roll(h, komodo, MobDef.CUT_1, ORIGIN, null, butcheryItem("iron_cleaver"), 1));
-                h.assertTrue(got.size() == 1 && got.getOrDefault(net.minecraft.world.item.Items.STICK, 0) == 1,
+                h.assertTrue(got.size() == 1 && got.getOrDefault(Items.STICK, 0) == 1,
                         "the pack's komodo cut_1 table gives one stick and nothing else, got " + keys(got));
             }
             CompatView view = CompatTestSupport.with(h, state(h).policy()).view();
             CompatView.StageView described = view.stage("komodo_dragon", MobDef.CUT_1);
             h.assertTrue(described != null && !described.custom() && described.outputs().size() == 1
-                    && described.outputs().get(0).items().get(0).equals(new ResourceLocation("minecraft:stick")), "the plain pack table is described exactly: " + described);
+                    && described.outputs().get(0).items().get(0).equals(ResourceLocation.parse("minecraft:stick")),
+                    "the plain pack table is described exactly: " + described);
             CompatView.StageView custom = view.stage("rattlesnake", MobDef.CUT_1);
             h.assertTrue(custom != null && custom.custom(), "a pack table with alternatives is labelled server-defined: " + custom);
         });
         CompatView.StageView restored = state(h).view().stage("komodo_dragon", MobDef.CUT_1);
-        h.assertTrue(restored != null && !restored.custom() && restored.outputs().stream().anyMatch(o -> o.items().contains(new ResourceLocation("alexsbutchery:raw_reptile_meat"))),
+        h.assertTrue(restored != null && !restored.custom() && restored.outputs().stream()
+                        .anyMatch(o -> o.items().contains(ResourceLocation.parse("alexsbutchery:raw_reptile_meat"))),
                 "the generated table is back: " + restored);
         h.succeed();
     }
 
-    /** An item that does not stack is given as separate stacks, never as one oversized stack. */
     @GameTest(template = "empty")
     public static void outputsRespectTheStackLimit(GameTestHelper h) {
-        java.util.Map<ResourceLocation, String> file = java.util.Map.of(new ResourceLocation("pack:komodo_saddles"),
+        Map<ResourceLocation, String> file = Map.of(ResourceLocation.parse("pack:komodo_saddles"),
                 "{\"schema_version\":1,\"entity\":\"alexsmobs:komodo_dragon\",\"provider\":\"stacktest\",\"groups\":{\"meat\":"
                         + "{\"item\":\"minecraft:saddle\",\"count_mode\":\"per_stage\",\"counts\":{\"cut_1\":3}}}}");
-        var set = CompatRuleTests.merge(CompatTestSupport.loadedProfiles(h), com.otectus.alexsbutchery.compat.profile.ProfileLoader.parse(file, java.util.Map.of()));
+        var set = CompatRuleTests.merge(CompatTestSupport.loadedProfiles(h), ProfileLoader.parse(file, Map.of()));
         CompatState rules = CompatTestSupport.with(h, set, state(h).policy());
         MobDef komodo = mob("komodo_dragon");
         CompatState.withState(h.getLevel().getServer(), rules, () -> {
             CompatTestSupport.placeReady(h, komodo, ORIGIN, new CompoundTag());
             List<ItemStack> stacks = CompatTestSupport.roll(h, komodo, MobDef.CUT_1, ORIGIN, null, butcheryItem("iron_cleaver"), 1);
-            List<ItemStack> saddles = stacks.stream().filter(s -> s.is(net.minecraft.world.item.Items.SADDLE)).toList();
+            List<ItemStack> saddles = stacks.stream().filter(s -> s.is(Items.SADDLE)).toList();
             h.assertTrue(saddles.size() == 3 && saddles.stream().allMatch(s -> s.getCount() == 1), "three saddles as three stacks: " + saddles);
         });
         h.succeed();
     }
 
-    /** Parses a loot table the way the server loads one (Forge's loading context included). */
     static LootTable table(GameTestHelper h, String json) {
-        return LootDataType.TABLE.deserialize(AlexsButchery.id("test_table"), com.google.gson.JsonParser.parseString(json),
-                h.getLevel().getServer().getResourceManager()).orElseThrow(() -> new net.minecraft.gametest.framework.GameTestAssertException("unparsable table " + json));
+        return LootTable.DIRECT_CODEC.parse(
+                        h.getLevel().getServer().reloadableRegistries().get().createSerializationContext(JsonOps.INSTANCE),
+                        JsonParser.parseString(json))
+                .getOrThrow(msg -> new GameTestAssertException("unparsable table " + msg + ": " + json));
     }
 
-    private static JsonObject json(LootTable table) {
-        return LootDataType.TABLE.parser().toJsonTree(table).getAsJsonObject();
+    private static JsonObject json(ReloadableServerRegistries.Holder loot, LootTable table) {
+        return LootTable.DIRECT_CODEC.encodeStart(loot.get().createSerializationContext(JsonOps.INSTANCE), table)
+                .getOrThrow(IllegalStateException::new)
+                .getAsJsonObject();
     }
 
-    /** "item min-max @chance [group]" of a generated single-item pool. */
     private static String describe(JsonObject pool, String group) {
         JsonObject entry = pool.getAsJsonArray("entries").get(0).getAsJsonObject();
         float chance = 1F;
@@ -406,21 +402,27 @@ public final class CompatYieldTests {
         if (pool.has("conditions")) for (JsonElement c : pool.getAsJsonArray("conditions")) {
             JsonObject condition = c.getAsJsonObject();
             if (condition.get("condition").getAsString().equals("alexsbutchery:mob_data")) needs = " needs " + condition.get("key").getAsString();
-            else chance *= condition.get("chance").getAsFloat();
+            else {
+                JsonElement ch = condition.get("chance");
+                chance *= ch.isJsonObject() ? ch.getAsJsonObject().get("value").getAsFloat() : ch.getAsFloat();
+            }
         }
         int min = 1, max = 1;
         JsonArray functions = entry.has("functions") ? entry.getAsJsonArray("functions") : new JsonArray();
         for (JsonElement f : functions) {
             String function = f.getAsJsonObject().get("function").getAsString();
-            if (function.equals("minecraft:copy_nbt")) {
-                // Only the mob's own head copies the carcass's look (MobData); it never changes the item or its count.
+            if (function.equals("alexsbutchery:copy_carcass_data")
+                    || function.equals("minecraft:copy_custom_data")
+                    || function.equals("minecraft:copy_nbt")) {
                 if (!entry.get("name").getAsString().matches("alexsbutchery:[a-z_]+_head"))
-                    throw new IllegalStateException("copy_nbt on a product that is not a head: " + entry);
+                    throw new IllegalStateException(function + " on a product that is not a head: " + entry);
                 continue;
             }
             JsonElement count = f.getAsJsonObject().get("count");
             if (count.isJsonPrimitive()) min = max = (int) count.getAsDouble();
-            else {
+            else if (count.getAsJsonObject().has("value")) {
+                min = max = (int) count.getAsJsonObject().get("value").getAsDouble();
+            } else {
                 min = (int) count.getAsJsonObject().get("min").getAsDouble();
                 max = (int) count.getAsJsonObject().get("max").getAsDouble();
             }

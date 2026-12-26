@@ -280,7 +280,7 @@ public final class ProfileCodec {
     private static ResourceLocation parseId(String raw, String path) throws ProfileException {
         if (!raw.contains(":")) throw new ProfileException(path + ": \"" + raw + "\" needs a namespace (for example minecraft:" + raw + ")");
         try {
-            return new ResourceLocation(raw);
+            return ResourceLocation.parse(raw);
         } catch (ResourceLocationException e) {
             throw new ProfileException(path + ": invalid id \"" + raw + "\"");
         }

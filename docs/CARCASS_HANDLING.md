@@ -17,17 +17,15 @@ A kill produces a carcass when all of the following are true:
   - If **Only Cleavers Drop Carcasses** is `true` (default), the main-hand weapon must be:
     - A Butchery cleaver (`#butchery:cleaver`),
     - Another mod's cleaver (`#forge:cleaver` / `#c:cleaver`),
-    - Enchanted with **Butcher's Touch** (`butchery:butcherstouch`), or
-    - A **Farmer's Delight knife** (`#farmersdelight:tools/knives`), **only** when allowed by Butchery's version rules:
-      - **Butchery 5.2**: Farmer's Delight knives are tagged as cleavers and always count.
-      - **Butchery 5.3+**: Farmer's Delight knives count only when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` under `["Farmers Delight Compatibility"]` (it defaults to `false`). A Butchery cleaver that also carries a knife tag still counts as a cleaver.
+    - Enchanted with **Butcher's Touch** (`butchery:butcherstouch`) or Butchery `5.3.1`'s ranged **Hunter** (`butchery:hunter`), or
+    - A **Farmer's Delight knife** (`#farmersdelight:tools/knives`), **only** when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` under `["Farmers Delight Compatibility"]` (defaults to `false`). A Butchery cleaver that also carries a knife tag still counts as a cleaver.
   - **Void Worm (`alexsmobs:void_worm`)**: Always requires a weapon in `#butchery:boss_tool` (such as a **Netherite Cleaver**) for the killing blow in addition to the rules above.
 
 ### Death Drop Replacement (`replaceMobDrops`)
 
 When `mobs.replaceMobDrops` is `true` (default) and a carcass is created:
 - Alex's Butchery removes the ordinary death drops that the carcass will yield later—**per species** (meat, fur, hides, horns, feathers for birds that drop them, ink, bones for bone creatures, maggots, bunfungus red mushrooms, tusklin porkchops, and active cooking-addon meat equivalents, including cooked drops from burning deaths and extra rolls such as Alex's Mobs Delight's Dimensional Slicer).
-- Specialty drops (such as crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, eggs, effect-holding seagulls) and **any stack with item NBT/tag data** are kept.
+- Specialty drops (such as crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, eggs, effect-holding seagulls) and **any stack with non-default item components** are kept.
 - If a kill is refused (wrong weapon, baby, void, protected block placement), ordinary death drops are left untouched.
 
 ---
@@ -58,7 +56,7 @@ While carrying carcasses in your inventory (when Butchery's **Weighted Carcasses
 
 ### Portable Progress & Carry On
 
-- Mining a **whole** carcass (`stage 0` on ground or `stage 1` hanging) returns the carcass item preserving its `MobData` appearance snapshot and active **Bleeding** (`Bleeding`, `BleedTicks`, `Fills`) or **Acid** (`AcidTicks`) progress.
+- Mining a **whole** carcass (`stage 0` on ground or `stage 1` hanging) returns the carcass item preserving its `MobData` appearance snapshot and active **Bleeding** (`Bleeding`, `BleedTicks`, `Fills`) or **Acid** (`AcidTicks`) progress inside `minecraft:block_entity_data` (`DataComponents.BLOCK_ENTITY_DATA`).
 - Mining a **partially butchered** carcass drops **Meat Scraps** (`butchery:meat_scraps`), matching Butchery.
 - Picking up and placing carcasses with **Carry On** preserves appearance, cut stage, and bleeding/acid timers. If a hook-required carcass is picked up mid-bleed and placed on the floor without a hook/rope above it, bleeding **pauses safely** until it is hung again—never resetting or double-paying blood.
 
@@ -69,7 +67,7 @@ While carrying carcasses in your inventory (when Butchery's **Weighted Carcasses
 - **74 hookable species** can hang from Butchery's **Hook** (`butchery:hook`) or **Rope** (`butchery:rope`).
 - Right-click the hook or rope with a fresh carcass, drained carcass, or skeleton in your main hand while the block directly below the support is air.
 - Hanging on a **Rope** advances the rope's blockstate (`0 → 1 → 2 → 3` or `4 → 5 → 6 → 7`; states `3` and `7` are full).
-- Hanging obeys standard block-placement checks (Adventure mode `CanPlaceOn`, spawn protection, world border, and Forge block-place protection events). Refused attempts keep the carcass item, rope, and block untouched.
+- Hanging obeys standard block-placement checks (Adventure mode `CanPlaceOn`, spawn protection, world border, and NeoForge block-place protection events). Refused attempts keep the carcass item, rope, and block untouched.
 - Attempting to hang one of the 8 non-hookable giant species displays `"This carcass cannot be hung; butcher it where it lies"`.
 
 ---

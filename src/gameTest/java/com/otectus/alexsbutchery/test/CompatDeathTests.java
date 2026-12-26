@@ -1,41 +1,39 @@
 package com.otectus.alexsbutchery.test;
 
 import com.otectus.alexsbutchery.AlexsButchery;
-import com.otectus.alexsbutchery.compat.CompatState;
 import com.otectus.alexsbutchery.config.ServerConfig;
-import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.mcreator.butchery.configuration.ButcheryconfigConfiguration;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.otectus.alexsbutchery.test.CompatTestSupport.amd;
-import static com.otectus.alexsbutchery.test.CompatTestSupport.ad;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.drops;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.fd;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.item;
@@ -69,7 +67,7 @@ public final class CompatDeathTests {
                     "alexsdelight:cooked_bunfungus"));
 
     private static Set<Item> deathMeat(String mob) {
-        Set<Item> out = new java.util.LinkedHashSet<>();
+        Set<Item> out = new LinkedHashSet<>();
         for (String id : DEATH_MEAT.get(mob)) {
             Item item = itemOrNull(id);
             if (item != null) out.add(item);
@@ -88,7 +86,7 @@ public final class CompatDeathTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, weapon.copy());
         LivingEntity victim = (LivingEntity) h.spawn(alexsMob(mob), ORIGIN);
         if (prepare != null) prepare.accept(victim);
-        if (burning) victim.setSecondsOnFire(10);
+        if (burning) victim.igniteForSeconds(10);
         TestSupport.kill(h, victim, player);
         Map<Item, Integer> out = drops(h);
         clearItems(h);
@@ -113,16 +111,16 @@ public final class CompatDeathTests {
     /** Both addons installed: the non-preferred addon's equivalent meat (from its own table or modifier) is removed too. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void nonPreferredAddonMeatIsRemovedToo(GameTestHelper h) {
-        Set<Item> bison = state(h).suppression(new ResourceLocation("alexsmobs:bison"));
+        Set<Item> bison = state(h).suppression(ResourceLocation.parse("alexsmobs:bison"));
         for (String id : List.of("alexsmobsdelight:raw_bison_meat", "alexsmobsdelight:cooked_bison_meat", "alexsdelight:raw_bison", "alexsdelight:cooked_bison")) {
             Item item = itemOrNull(id);
             if (item == null) continue;
-            boolean providerEnabled = state(h).policy().enabled(new ResourceLocation(id).getNamespace());
+            boolean providerEnabled = state(h).policy().enabled(ResourceLocation.parse(id).getNamespace());
             h.assertTrue(bison.contains(item) == providerEnabled, "bison death removal of " + id + " follows its provider: " + bison);
         }
         h.assertTrue(bison.contains(Items.BEEF) && bison.contains(Items.COOKED_BEEF), "native beef, raw and cooked, is the bison carcass's meat");
         h.assertTrue(!bison.contains(item("butchery:raw_chuck_steak")), "nothing outside the bison's own drops is removed");
-        Set<Item> crocodile = state(h).suppression(new ResourceLocation("alexsmobs:crocodile"));
+        Set<Item> crocodile = state(h).suppression(ResourceLocation.parse("alexsmobs:crocodile"));
         h.assertTrue(!crocodile.contains(Items.BEEF), "beef is the bison's, not the crocodile's");
         h.succeed();
     }
@@ -130,10 +128,10 @@ public final class CompatDeathTests {
     /** Specialty parts the carcass does not supply stay with the death drops. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void specialtyPartsSurvive(GameTestHelper h) {
-        Set<Item> crocodile = state(h).suppression(new ResourceLocation("alexsmobs:crocodile"));
-        Set<Item> bunfungus = state(h).suppression(new ResourceLocation("alexsmobs:bunfungus"));
-        Set<Item> shrimp = state(h).suppression(new ResourceLocation("alexsmobs:mantis_shrimp"));
-        Set<Item> seagull = state(h).suppression(new ResourceLocation("alexsmobs:seagull"));
+        Set<Item> crocodile = state(h).suppression(ResourceLocation.parse("alexsmobs:crocodile"));
+        Set<Item> bunfungus = state(h).suppression(ResourceLocation.parse("alexsmobs:bunfungus"));
+        Set<Item> shrimp = state(h).suppression(ResourceLocation.parse("alexsmobs:mantis_shrimp"));
+        Set<Item> seagull = state(h).suppression(ResourceLocation.parse("alexsmobs:seagull"));
         for (String id : List.of("alexsmobsdelight:raw_crocodile_claw", "alexsmobsdelight:raw_crocodile_tail", "alexsmobsdelight:cooked_crocodile_claw",
                 "alexsmobsdelight:cooked_crocodile_tail", "alexsmobs:crocodile_egg")) {
             Item item = itemOrNull(id);
@@ -152,15 +150,14 @@ public final class CompatDeathTests {
             Item item = itemOrNull(id);
             if (item != null) h.assertTrue(!seagull.contains(item), id + " is a special reward, never removed");
         }
-        // A data-bearing stack of an otherwise removed item is kept as it is (an effect-holding reward, a named drop).
         Consumer<LivingDropsEvent> addReward = event -> {
             if (!event.getEntity().getTags().contains("compat_test_reward")) return;
             Item meat = amd() ? item("alexsmobsdelight:cooked_seagull") : Items.FEATHER;
             ItemStack reward = new ItemStack(meat);
-            reward.getOrCreateTag().putString("TestRewardData", "kept");
+            TestSupport.setCustomTag(reward, t -> t.putString("TestRewardData", "kept"));
             event.getDrops().add(new ItemEntity(event.getEntity().level(), event.getEntity().getX(), event.getEntity().getY(), event.getEntity().getZ(), reward));
         };
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDropsEvent.class, addReward);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDropsEvent.class, addReward);
         try {
             clearItems(h);
             var player = TestSupport.player(h);
@@ -168,15 +165,15 @@ public final class CompatDeathTests {
             LivingEntity gull = (LivingEntity) h.spawn(alexsMob("seagull"), ORIGIN);
             gull.addTag("compat_test_reward");
             TestSupport.kill(h, gull, player);
-            boolean kept = TestSupport.items(h).stream().anyMatch(e -> e.getItem().hasTag() && "kept".equals(e.getItem().getTag().getString("TestRewardData")));
+            boolean kept = TestSupport.items(h).stream()
+                    .anyMatch(e -> "kept".equals(TestSupport.customTag(e.getItem()).getString("TestRewardData")));
             h.assertTrue(kept, "a data-bearing reward survives the carcass kill: " + keys(drops(h)));
             clearItems(h);
         } finally {
-            MinecraftForge.EVENT_BUS.unregister(addReward);
+            NeoForge.EVENT_BUS.unregister(addReward);
         }
         if (fd()) {
             withKnivesButchering(() -> {
-                // A Farmer's Delight knife kill: Alex's Mobs Delight adds claws and a tail (knife-only) and they stay.
                 if (amd()) {
                     Map<Item, Integer> got = kill(h, "crocodile", new ItemStack(item("farmersdelight:iron_knife")), false);
                     h.assertTrue(got.containsKey(item("alexsmobsdelight:raw_crocodile_claw")) && got.containsKey(item("alexsmobsdelight:raw_crocodile_tail")),
@@ -191,10 +188,6 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    /**
-     * Alex's Mobs Delight's Dimensional Slicer re-rolls the death table in its own drops listener; the carcass kill's
-     * filter runs after it, so the extra ordinary meat is removed as well.
-     */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void dimensionalSlicerCannotBringMeatBack(GameTestHelper h) {
         if (!amd()) {
@@ -212,7 +205,6 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    /** Items another mechanic already dropped (the crocodile knife's on-hit rewards) are never touched by a later kill. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void earlierRewardsAreNotConfiscated(GameTestHelper h) {
         clearItems(h);
@@ -230,11 +222,9 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    /** No carcass, no change: babies, refused weapons, disabled mobs and an entombed floor kill keep their ordinary drops. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void declinedCarcassKeepsUpstreamLoot(GameTestHelper h) {
         Item crocMeat = amd() ? item("alexsmobsdelight:raw_crocodile_meat") : null;
-        // Refused weapon (a sword with cleaver-only kills on).
         withCleaverOnly(() -> {
             Map<Item, Integer> sword = kill(h, "kangaroo", new ItemStack(Items.IRON_SWORD), false);
             h.assertTrue(sword.containsKey(item("alexsmobs:kangaroo_meat")), "sword kill keeps kangaroo meat: " + keys(sword));
@@ -244,10 +234,8 @@ public final class CompatDeathTests {
                 h.assertTrue(got, "a sword kill keeps Alex's Mobs Delight's crocodile meat (1-4 per kill)");
             }
         });
-        // Baby.
         Map<Item, Integer> baby = kill(h, "kangaroo", butcheryItem("iron_cleaver"), false, v -> ((AgeableMob) v).setAge(-24_000));
         h.assertTrue(baby.getOrDefault(ModItems.of(mob("kangaroo")).carcass().get(), 0) == 0, "no carcass from a baby");
-        // Disabled creature.
         var disabled = ServerConfig.DISABLED_MOBS.get();
         try {
             ServerConfig.DISABLED_MOBS.set(List.of("kangaroo"));
@@ -257,7 +245,6 @@ public final class CompatDeathTests {
         } finally {
             ServerConfig.DISABLED_MOBS.set(disabled);
         }
-        // A floor creature with nowhere to rest keeps its drops (Alex's Mobs Delight's whale meat included).
         h.setBlock(ORIGIN.below(), Blocks.STONE);
         h.setBlock(ORIGIN, Blocks.STONE);
         h.setBlock(ORIGIN.above(), Blocks.STONE);
@@ -276,7 +263,6 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    /** {@code replaceMobDrops=false} is the documented opt-out: the carcass and every ordinary drop. */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void replaceMobDropsOffKeepsEverything(GameTestHelper h) {
         boolean old = ServerConfig.REPLACE_MOB_DROPS.get();
@@ -296,13 +282,9 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    /**
-     * The {@code doMobLoot} game rule keeps its meaning: with it off the creature drops no loot, and a carcass kill still
-     * gives its carcass exactly as before this release, as Butchery's own carcasses do for its animals.
-     */
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void mobLootRuleKeepsItsMeaning(GameTestHelper h) {
-        var rule = h.getLevel().getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
+        var rule = h.getLevel().getGameRules().getRule(GameRules.RULE_DOMOBLOOT);
         boolean old = rule.get();
         try {
             rule.set(false, h.getLevel().getServer());
@@ -312,7 +294,7 @@ public final class CompatDeathTests {
             clearItems(h);
             var player = TestSupport.player(h);
             player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_cleaver"));
-            LivingEntity cow = (LivingEntity) h.spawn(net.minecraft.world.entity.EntityType.COW, ORIGIN);
+            LivingEntity cow = (LivingEntity) h.spawn(EntityType.COW, ORIGIN);
             TestSupport.kill(h, cow, player);
             Map<Item, Integer> butchery = drops(h);
             h.assertTrue(butchery.containsKey(item("butchery:cow_carcass")), "Butchery's own cow carcass drops with mob loot off too: " + keys(butchery));
@@ -323,12 +305,9 @@ public final class CompatDeathTests {
         h.succeed();
     }
 
-    // ---- helpers -------------------------------------------------------------------------------------------------
-
-    /** Runs with cleaver-only kills on and Farmer's Delight knives allowed (Butchery 5.3's option; 5.2 always allows). */
     private static void withKnivesButchering(Runnable body) {
         var specific = ButcheryconfigConfiguration.SPECIFIC_TOOLS;
-        ForgeConfigSpec.ConfigValue<Boolean> fd = fdOption();
+        ModConfigSpec.ConfigValue<Boolean> fd = fdOption();
         Boolean oldSpecific = specific.get();
         Boolean oldFd = fd == null ? null : fd.get();
         try {
@@ -354,9 +333,9 @@ public final class CompatDeathTests {
 
     @Nullable
     @SuppressWarnings("unchecked")
-    private static ForgeConfigSpec.ConfigValue<Boolean> fdOption() {
+    private static ModConfigSpec.ConfigValue<Boolean> fdOption() {
         try {
-            return (ForgeConfigSpec.ConfigValue<Boolean>) ButcheryconfigConfiguration.class.getField("FD_CARCASS_DROP").get(null);
+            return (ModConfigSpec.ConfigValue<Boolean>) ButcheryconfigConfiguration.class.getField("FD_CARCASS_DROP").get(null);
         } catch (NoSuchFieldException e) {
             return null;
         } catch (IllegalAccessException e) {

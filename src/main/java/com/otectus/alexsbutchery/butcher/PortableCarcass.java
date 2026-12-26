@@ -6,11 +6,13 @@ import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.def.BloodClass;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.registry.ModBlockEntities;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,7 +20,7 @@ import java.util.List;
 
 /**
  * The owned, bounded data allowed to travel with a whole carcass item. Missing process fields are a legacy unprocessed
- * carcass. Coordinates, UUIDs, inventories, ForgeData and other block-entity data are deliberately not portable.
+ * carcass. Coordinates, UUIDs, inventories, ForgeData/NeoForgeData and other block-entity data are deliberately not portable.
  */
 public final class PortableCarcass {
     public static final String MOB_DATA = "MobData";
@@ -32,6 +34,27 @@ public final class PortableCarcass {
         public Payload {
             mobData = mobData.copy();
         }
+    }
+
+    /**
+     * Reads the portable block-entity compound from {@code minecraft:block_entity_data}, falling back to a legacy
+     * {@code BlockEntityTag} compound inside {@code minecraft:custom_data} when a datapack uses {@code copy_custom_data}.
+     */
+    @Nullable
+    public static CompoundTag blockEntityTag(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        CustomData blockEntity = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (blockEntity != null && !blockEntity.isEmpty()) {
+            return blockEntity.copyTag();
+        }
+        CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        if (custom != null && !custom.isEmpty()) {
+            CompoundTag root = custom.copyTag();
+            if (root.contains("BlockEntityTag", Tag.TAG_COMPOUND)) {
+                return root.getCompound("BlockEntityTag");
+            }
+        }
+        return null;
     }
 
     public static Payload decode(@Nullable CompoundTag source, BlockState state, MobDef def) {
@@ -69,7 +92,7 @@ public final class PortableCarcass {
 
     /** Applies only the owned payload during ordinary item placement and transactional hanging. */
     public static boolean apply(ItemStack stack, CarcassBlockEntity carcass) {
-        CompoundTag tag = BlockItem.getBlockEntityData(stack);
+        CompoundTag tag = blockEntityTag(stack);
         if (tag == null) return false;
         carcass.restorePortable(decode(tag, carcass.getBlockState(), carcass.def()));
         return true;
@@ -77,7 +100,7 @@ public final class PortableCarcass {
 
     /** Confirms that ordinary placement installed the complete owned payload before its caller commits other effects. */
     public static boolean matches(ItemStack stack, CarcassBlockEntity carcass) {
-        Payload expected = decode(BlockItem.getBlockEntityData(stack), carcass.getBlockState(), carcass.def());
+        Payload expected = decode(blockEntityTag(stack), carcass.getBlockState(), carcass.def());
         return expected.mobData().equals(carcass.mobData()) && expected.bleeding() == carcass.isBleeding()
                 && expected.bleedTicks() == carcass.bleedTicks() && expected.fills() == carcass.fills()
                 && expected.acidTicks() == carcass.acidTicks();

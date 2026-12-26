@@ -55,6 +55,12 @@ public record CompatView(Map<String, List<StageView>> mobs, Set<ResourceLocation
     private static volatile CompatView received;
     /** Views received since the game started, so a check can tell that a reload re-sent the view. */
     private static volatile int receivedCount;
+    @Nullable
+    private static volatile java.util.function.Consumer<CompatView> clientListener;
+
+    public static void setClientListener(@Nullable java.util.function.Consumer<CompatView> listener) {
+        clientListener = listener;
+    }
 
     @Nullable
     public static CompatView received() {
@@ -67,7 +73,11 @@ public record CompatView(Map<String, List<StageView>> mobs, Set<ResourceLocation
 
     public static void setReceived(@Nullable CompatView view) {
         received = view;
-        if (view != null) receivedCount++;
+        if (view != null) {
+            receivedCount++;
+            var listener = clientListener;
+            if (listener != null) listener.accept(view);
+        }
     }
 
     public static CompatView create(Map<String, List<StageView>> mobs, Set<ResourceLocation> hidden, List<ProviderView> providers) {

@@ -9,10 +9,10 @@ import com.otectus.alexsbutchery.compat.RecipePolicy;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,16 +25,14 @@ import static com.otectus.alexsbutchery.test.CompatTestSupport.amd;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.state;
 
 /**
- * The dual-addon recipe policy (review findings AB-12 to AB-14): a known recipe a pack changed in any respect is kept,
- * an alternate's id never collides with a pack's recipe, and a conflict whose alternate cannot be made safely keeps both
- * recipes. Only meaningful with both cooking addons installed; elsewhere these pass trivially.
+ * The dual-addon recipe policy (review findings AB-12 to AB-14).
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class RecipeSafetyTests {
     private static final String AMD = "alexsmobsdelight", AD = "alexsdelight";
-    private static final ResourceLocation SHANK = new ResourceLocation("alexsdelight:cutting/kangaroo_shank");
-    private static final ResourceLocation CENTIPEDE = new ResourceLocation("alexsdelight:smelting/centipede_leg_cook");
+    private static final ResourceLocation SHANK = ResourceLocation.parse("alexsdelight:cutting/kangaroo_shank");
+    private static final ResourceLocation CENTIPEDE = ResourceLocation.parse("alexsdelight:smelting/centipede_leg_cook");
     private static final String KANGAROO = "kangaroo_meat_cutting";
 
     @GameTest(template = "empty")
@@ -47,25 +45,33 @@ public final class RecipeSafetyTests {
         });
         changed(h, SHANK, KANGAROO, "ingredient item data", j -> {
             JsonObject in = new JsonObject();
-            in.addProperty("type", "forge:partial_nbt");
-            in.addProperty("item", "alexsmobs:kangaroo_meat");
-            in.add("nbt", JsonParser.parseString("{\"PackTag\":1}"));
+            in.addProperty("type", "neoforge:components");
+            in.addProperty("items", "alexsmobs:kangaroo_meat");
+            in.add("components", JsonParser.parseString("{\"minecraft:custom_data\":{\"PackTag\":1}}"));
             JsonArray list = new JsonArray();
             list.add(in);
             j.add("ingredients", list);
         });
-        changed(h, SHANK, KANGAROO, "result item data", j -> results(j).get(0).getAsJsonObject().add("nbt", JsonParser.parseString("{\"PackTag\":1}")));
+        changed(h, SHANK, KANGAROO, "result item data", j -> {
+            JsonObject first = results(j).get(0).getAsJsonObject();
+            JsonObject itemObj = first.has("item") && first.get("item").isJsonObject()
+                    ? first.getAsJsonObject("item") : first;
+            itemObj.add("components", JsonParser.parseString("{\"minecraft:custom_data\":{\"PackTag\":1}}"));
+        });
         changed(h, SHANK, KANGAROO, "secondary output", j -> {
             JsonObject bone = new JsonObject();
-            bone.addProperty("item", "minecraft:bone");
+            JsonObject itemObj = new JsonObject();
+            itemObj.addProperty("id", "minecraft:bone");
+            itemObj.addProperty("count", 1);
+            bone.add("item", itemObj);
             results(j).add(bone);
         });
         changed(h, SHANK, KANGAROO, "chance", j -> results(j).get(0).getAsJsonObject().addProperty("chance", 0.5));
         changed(h, CENTIPEDE, "centipede_leg_cooking", "cooking time", j -> j.addProperty("cookingtime", 977));
         changed(h, CENTIPEDE, "centipede_leg_cooking", "experience", j -> j.addProperty("experience", 4.5));
-        // The audited originals themselves still resolve.
         RecipePolicy.Plan plan = RecipePolicy.plan(clean(h), h.getLevel().registryAccess(), policy(h, AMD, AD));
-        h.assertTrue(plan.result().outcome(KANGAROO).status() == RecipePolicy.Status.RESOLVED, "the shipped recipes resolve: " + plan.result().outcome(KANGAROO));
+        h.assertTrue(plan.result().outcome(KANGAROO).status() == RecipePolicy.Status.RESOLVED,
+                "the shipped recipes resolve: " + plan.result().outcome(KANGAROO));
         h.succeed();
     }
 
@@ -74,9 +80,10 @@ public final class RecipeSafetyTests {
         h.assertTrue(json != null, "the addon ships " + id);
         json = json.deepCopy();
         change.accept(json);
-        Recipe<?> packs = RecipeManager.fromJson(id, json);
-        List<Recipe<?>> clean = new ArrayList<>(clean(h));
-        clean.removeIf(r -> r.getId().equals(id));
+        RecipeHolder<?> packs = RecipePolicy.parseJson(id, json, h.getLevel().registryAccess());
+        h.assertTrue(packs != null, "modified recipe parsed: " + what);
+        List<RecipeHolder<?>> clean = new ArrayList<>(clean(h));
+        clean.removeIf(r -> r.id().equals(id));
         clean.add(packs);
         for (List<String> order : List.of(List.of(AMD, AD), List.of(AD, AMD))) {
             RecipePolicy.Plan plan = RecipePolicy.plan(clean, h.getLevel().registryAccess(), policy(h, order.get(0), order.get(1)));
@@ -97,23 +104,23 @@ public final class RecipeSafetyTests {
             RecipePolicy.KnownRecipe ownerRecipe = conflict.recipes().stream().filter(k -> k.provider().equals(owner)).findFirst().orElseThrow();
             RecipePolicy.KnownRecipe loserRecipe = conflict.recipes().stream().filter(k -> k.provider().equals(loser)).findFirst().orElseThrow();
             ResourceLocation id = RecipePolicy.alternateId(conflict, loser, loserRecipe);
-            // A pack's cutting recipe at our id that makes something else: kept as written, the conflict left unresolved.
-            Recipe<?> unrelated = cutting(id, ownerRecipe.result().toString(), "minecraft:bone");
+            RecipeHolder<?> unrelated = cutting(h, id, ownerRecipe.result().toString(), "minecraft:bone");
             RecipePolicy.Plan plan = withRecipe(h, unrelated, owner, loser);
             h.assertTrue(plan.recipes().contains(unrelated), "the pack's " + id + " is kept (" + order + ")");
-            h.assertTrue(plan.result().outcome(KANGAROO).status() == RecipePolicy.Status.UNRESOLVED, "an unrelated recipe at the id leaves it unresolved: "
-                    + plan.result().outcome(KANGAROO));
-            h.assertTrue(plan.recipes().stream().anyMatch(r -> r.getId().equals(loserRecipe.id())), "and the losing recipe stays");
+            h.assertTrue(plan.result().outcome(KANGAROO).status() == RecipePolicy.Status.UNRESOLVED,
+                    "an unrelated recipe at the id leaves it unresolved: " + plan.result().outcome(KANGAROO));
+            h.assertTrue(plan.recipes().stream().anyMatch(r -> r.id().equals(loserRecipe.id())), "and the losing recipe stays");
             unique(h, plan, "unrelated recipe at the alternate's id");
-            // A recipe of another type at the id: the same.
-            Recipe<?> crafting = RecipeManager.fromJson(id, JsonParser.parseString("{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[{\"item\":\""
-                    + ownerRecipe.result() + "\"}],\"result\":{\"item\":\"" + loserRecipe.result() + "\"}}").getAsJsonObject());
+            RecipeHolder<?> crafting = RecipePolicy.parseJson(id, JsonParser.parseString(
+                    "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[{\"item\":\""
+                            + ownerRecipe.result() + "\"}],\"result\":{\"id\":\"" + loserRecipe.result() + "\",\"count\":1}}"
+            ).getAsJsonObject(), h.getLevel().registryAccess());
+            h.assertTrue(crafting != null, "crafting recipe parsed");
             plan = withRecipe(h, crafting, owner, loser);
             h.assertTrue(plan.recipes().contains(crafting) && plan.result().outcome(KANGAROO).status() == RecipePolicy.Status.UNRESOLVED,
                     "a crafting recipe at the id is kept and the conflict unresolved: " + plan.result().outcome(KANGAROO));
             unique(h, plan, "crafting recipe at the alternate's id");
-            // A pack's recipe that already gives the route: it stands in for the alternate, nothing is duplicated.
-            Recipe<?> route = cutting(id, ownerRecipe.result().toString(), loserRecipe.result().toString());
+            RecipeHolder<?> route = cutting(h, id, ownerRecipe.result().toString(), loserRecipe.result().toString());
             plan = withRecipe(h, route, owner, loser);
             RecipePolicy.Outcome outcome = plan.result().outcome(KANGAROO);
             h.assertTrue(outcome.status() == RecipePolicy.Status.RESOLVED && outcome.alternates().contains(id) && plan.recipes().contains(route),
@@ -126,45 +133,46 @@ public final class RecipeSafetyTests {
     @GameTest(template = "empty")
     public static void unsafeAlternateKeepsTheLosingRecipe(GameTestHelper h) {
         if (!(amd() && ad())) { h.succeed(); return; }
-        // Turning Alex's Delight's shank back into Alex's Mobs Delight's slice makes the forward alternate a loop.
-        Recipe<?> reverse = cutting(AlexsButchery.id("test/reverse_shank"), "alexsdelight:kangaroo_shank", "alexsmobsdelight:raw_kangaroo_meat_slice");
+        RecipeHolder<?> reverse = cutting(h, AlexsButchery.id("test/reverse_shank"), "alexsdelight:kangaroo_shank", "alexsmobsdelight:raw_kangaroo_meat_slice");
         RecipePolicy.Plan plan = withRecipe(h, reverse, AMD, AD);
         RecipePolicy.Outcome outcome = plan.result().outcome(KANGAROO);
         h.assertTrue(outcome.status() == RecipePolicy.Status.UNRESOLVED && outcome.removed().isEmpty() && outcome.alternates().isEmpty(),
                 "a looping alternate leaves the conflict unresolved without removing anything: " + outcome);
-        h.assertTrue(plan.recipes().stream().anyMatch(r -> r.getId().equals(SHANK)), "Alex's Delight's shank recipe stays");
-        h.assertTrue(plan.recipes().stream().noneMatch(r -> r.getId().getPath().startsWith("compat_conflict/" + KANGAROO)), "no alternate was added");
+        h.assertTrue(plan.recipes().stream().anyMatch(r -> r.id().equals(SHANK)), "Alex's Delight's shank recipe stays");
+        h.assertTrue(plan.recipes().stream().noneMatch(r -> r.id().getPath().startsWith("compat_conflict/" + KANGAROO)), "no alternate was added");
         h.assertTrue(plan.result().errors().stream().anyMatch(e -> e.contains("loop")), "and the reason is reported: " + plan.result().errors());
-        // The other conflicts are unaffected.
         h.assertTrue(plan.result().outcome("moose_ribs_cutting").status() == RecipePolicy.Status.RESOLVED, "moose ribs still resolve");
         h.succeed();
     }
 
-    /** The live manager after the policy: one recipe per id, applied again from the same clean list. */
     @GameTest(template = "empty")
     public static void appliedRecipesHaveUniqueIds(GameTestHelper h) {
         RecipeManager manager = h.getLevel().getRecipeManager();
         RecipePolicy.apply(manager, h.getLevel().registryAccess(), state(h).policy());
         Set<ResourceLocation> ids = new HashSet<>();
         int n = 0;
-        for (Recipe<?> recipe : manager.getRecipes()) {
-            h.assertTrue(ids.add(recipe.getId()), "one recipe per id, twice: " + recipe.getId());
+        for (RecipeHolder<?> recipe : manager.getRecipes()) {
+            h.assertTrue(ids.add(recipe.id()), "one recipe per id, twice: " + recipe.id());
             n++;
         }
         h.assertTrue(n == manager.getRecipeIds().count(), "the id index matches the recipes");
         h.succeed();
     }
 
-    private static RecipePolicy.Plan withRecipe(GameTestHelper h, Recipe<?> extra, String first, String second) {
-        List<Recipe<?>> clean = new ArrayList<>(clean(h));
-        clean.removeIf(r -> r.getId().equals(extra.getId()));
+    private static RecipePolicy.Plan withRecipe(GameTestHelper h, RecipeHolder<?> extra, String first, String second) {
+        List<RecipeHolder<?>> clean = new ArrayList<>(clean(h));
+        clean.removeIf(r -> r.id().equals(extra.id()));
         clean.add(extra);
         return RecipePolicy.plan(clean, h.getLevel().registryAccess(), policy(h, first, second));
     }
 
-    private static Recipe<?> cutting(ResourceLocation id, String input, String result) {
-        return RecipeManager.fromJson(id, JsonParser.parseString("{\"type\":\"farmersdelight:cutting\",\"ingredients\":[{\"item\":\"" + input
-                + "\"}],\"tool\":{\"tag\":\"forge:tools/knives\"},\"result\":[{\"item\":\"" + result + "\"}]}").getAsJsonObject());
+    private static RecipeHolder<?> cutting(GameTestHelper h, ResourceLocation id, String input, String result) {
+        RecipeHolder<?> holder = RecipePolicy.parseJson(id, JsonParser.parseString(
+                "{\"type\":\"farmersdelight:cutting\",\"ingredients\":[{\"item\":\"" + input
+                        + "\"}],\"tool\":{\"tag\":\"c:tools/knife\"},\"result\":[{\"item\":{\"id\":\"" + result + "\",\"count\":1}}]}"
+        ).getAsJsonObject(), h.getLevel().registryAccess());
+        h.assertTrue(holder != null, "parsed cutting recipe " + id);
+        return holder;
     }
 
     private static JsonArray results(JsonObject json) {
@@ -175,14 +183,14 @@ public final class RecipeSafetyTests {
         return state(h).policy().withPriority(List.of(first, second)).withResolveConflicts(true);
     }
 
-    private static List<Recipe<?>> clean(GameTestHelper h) {
-        List<Recipe<?>> clean = RecipePolicy.clean(h.getLevel().getRecipeManager());
+    private static List<RecipeHolder<?>> clean(GameTestHelper h) {
+        List<RecipeHolder<?>> clean = RecipePolicy.clean(h.getLevel().getRecipeManager());
         return clean.isEmpty() ? List.copyOf(h.getLevel().getRecipeManager().getRecipes()) : clean;
     }
 
     private static void unique(GameTestHelper h, RecipePolicy.Plan plan, String what) {
         Set<ResourceLocation> ids = new HashSet<>();
-        for (Recipe<?> recipe : plan.recipes()) h.assertTrue(ids.add(recipe.getId()), what + ": two recipes " + recipe.getId());
+        for (RecipeHolder<?> recipe : plan.recipes()) h.assertTrue(ids.add(recipe.id()), what + ": two recipes " + recipe.id());
     }
 
     private RecipeSafetyTests() {}

@@ -155,7 +155,7 @@ final class HeadContactChecks {
     private static class Cubes implements VertexConsumer {
         private final List<List<Vec3>> cubes = new ArrayList<>();
         private List<Vec3> cube = new ArrayList<>(24);
-        @Override public VertexConsumer vertex(double x, double y, double z) {
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
             point(x, y, z); cube.add(new Vec3(x, y, z));
             if (cube.size() == 24) { cubes.add(cube); cube = new ArrayList<>(24); }
             return this;
@@ -218,14 +218,11 @@ final class HeadContactChecks {
             for (int i = 1; i < vertices.size(); i++) result = result.minmax(new AABB(vertices.get(i), vertices.get(i)));
             return result;
         }
-        @Override public VertexConsumer color(int r, int g, int b, int a) { return this; }
-        @Override public VertexConsumer uv(float u, float v) { return this; }
-        @Override public VertexConsumer overlayCoords(int u, int v) { return this; }
-        @Override public VertexConsumer uv2(int u, int v) { return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { return this; }
-        @Override public void endVertex() {}
-        @Override public void defaultColor(int r, int g, int b, int a) {}
-        @Override public void unsetDefaultColor() {}
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
 
     private HeadContactChecks() {}

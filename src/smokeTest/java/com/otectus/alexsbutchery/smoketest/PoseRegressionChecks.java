@@ -142,9 +142,9 @@ final class PoseRegressionChecks {
 
     private static final class Mesh extends ModelBounds {
         private final List<Vec3> vertices = new ArrayList<>();
-        @Override public com.mojang.blaze3d.vertex.VertexConsumer vertex(double x, double y, double z) {
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer addVertex(float x, float y, float z) {
             vertices.add(new Vec3(x, y, z));
-            return super.vertex(x, y, z);
+            return super.addVertex(x, y, z);
         }
     }
 

@@ -7,16 +7,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -35,8 +34,17 @@ import java.util.Set;
 public final class CarcassModels {
     private static final CompoundTag NO_DATA = new CompoundTag();
     /** {@code LivingEntityRenderer#scale}: where Alex's Mobs sizes a mob and swaps models (catfish sizes, segments). */
-    private static final Method SCALE = ObfuscationReflectionHelper.findMethod(LivingEntityRenderer.class, "m_7546_",
-            LivingEntity.class, PoseStack.class, float.class);
+    private static final Method SCALE = resolveScaleMethod();
+
+    private static Method resolveScaleMethod() {
+        try {
+            Method m = LivingEntityRenderer.class.getDeclaredMethod("scale", LivingEntity.class, PoseStack.class, float.class);
+            m.setAccessible(true);
+            return m;
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException("Missing LivingEntityRenderer#scale(LivingEntity, PoseStack, float)", e);
+        }
+    }
 
     /**
      * What one snapshot of a mob looks like: the model its renderer picks for it, that model's named parts, the
@@ -179,7 +187,7 @@ public final class CarcassModels {
     public static void addClearListener(Runnable listener) { CLEAR_LISTENERS.add(listener); }
 
     public static void init() {
-        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> clear());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> clear());
     }
 
     public static void clear() {
@@ -217,11 +225,11 @@ public final class CarcassModels {
     @Nullable
     @SuppressWarnings("unchecked")
     private static Handle create(Minecraft mc, ResourceLocation entityId) {
-        EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(entityId);
-        if (type == null) {
+        if (!BuiltInRegistries.ENTITY_TYPE.containsKey(entityId)) {
             AlexsButchery.LOGGER.warn("Carcass renderer: unknown entity type {}", entityId);
             return null;
         }
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(entityId);
         Entity created;
         try {
             created = type.create(mc.level);

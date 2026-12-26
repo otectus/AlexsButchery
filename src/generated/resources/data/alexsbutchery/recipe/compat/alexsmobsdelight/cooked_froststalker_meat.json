@@ -1,0 +1,23 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "alexsmobsdelight"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "alexsbutchery_compat",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "components": {},
+      "items": "alexsbutchery:cooked_froststalker_meat",
+      "strict": true
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "alexsmobsdelight:cooked_froststalker_meat"
+  }
+}

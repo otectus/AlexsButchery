@@ -16,7 +16,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -97,7 +97,7 @@ public final class CarcassBounds {
     public static JsonObject currentInputs() {
         JsonObject inputs = new JsonObject();
         inputs.addProperty("revision", GEOMETRY_REVISION);
-        for (String mod : new String[]{"alexsmobs", "citadel"}) inputs.addProperty(mod, net.minecraftforge.fml.ModList.get()
+        for (String mod : new String[]{"alexsmobs", "citadel"}) inputs.addProperty(mod, net.neoforged.fml.ModList.get()
                 .getModContainerById(mod).map(c -> c.getModInfo().getVersion().toString()).orElse("absent"));
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
@@ -169,7 +169,7 @@ public final class CarcassBounds {
 
     public static String key(BlockState state, CompoundTag data) {
         var block = (MobBlock) state.getBlock();
-        return ForgeRegistries.BLOCKS.getKey(state.getBlock()).getPath() + "/" + form(state) + "/" + variant(block.def().id(), data);
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath() + "/" + form(state) + "/" + variant(block.def().id(), data);
     }
 
     /** Whether this form, stage and snapshot variant has anatomy of its own in the bundled export. */
@@ -213,7 +213,7 @@ public final class CarcassBounds {
     }
 
     private static Geometry build(BlockState state, String variant, double scale, Vec3 anchor) {
-        String prefix = ForgeRegistries.BLOCKS.getKey(state.getBlock()).getPath() + "/" + form(state) + "/";
+        String prefix = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath() + "/" + form(state) + "/";
         JsonArray json = definitions().getAsJsonArray(prefix + variant);
         if (json == null) {
             // A variant without an export of its own takes its default form; only a missing form falls back to one block.

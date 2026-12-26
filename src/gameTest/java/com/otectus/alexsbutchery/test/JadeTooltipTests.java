@@ -3,8 +3,8 @@ package com.otectus.alexsbutchery.test;
 import com.otectus.alexsbutchery.AlexsButchery;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.TestFunction;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.gametest.GameTestHolder;
 
 import java.util.Collection;
 import java.util.List;

@@ -1,6 +1,7 @@
 {
   "pack": {
-    "description": "Alex's Butchery smoke test agent",
-    "pack_format": 15
+    "description": "Alex's Butchery smoke test agent resources",
+    "pack_format": 34,
+    "neoforge:data_pack_format": 48
   }
 }

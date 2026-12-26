@@ -167,10 +167,10 @@ public final class MobDef {
         private Builder(String id, String displayName) {
             this.id = id;
             this.displayName = displayName;
-            this.entity = new ResourceLocation("alexsmobs", id);
+            this.entity = ResourceLocation.fromNamespaceAndPath("alexsmobs", id);
         }
 
-        public Builder entity(String entityId) { this.entity = new ResourceLocation(entityId); return this; }
+        public Builder entity(String entityId) { this.entity = ResourceLocation.parse(entityId); return this; }
         public Builder blood(BloodClass blood) { this.blood = blood; return this; }
         public Builder small() { this.blood = BloodClass.SMALL; this.mount = MountSize.SMALL; return this; }
         /**
@@ -212,13 +212,13 @@ public final class MobDef {
 
         /** Items the mob normally drops that the carcass yields instead; removed from the death drops. */
         public Builder replaces(String... items) {
-            for (String item : items) replacedDrops.add(new ResourceLocation(item));
+            for (String item : items) replacedDrops.add(ResourceLocation.parse(item));
             return this;
         }
 
         public MobDef build() {
             if (head) {
-                ResourceLocation headItem = new ResourceLocation(AlexsButchery.MOD_ID, id + "_head");
+                ResourceLocation headItem = AlexsButchery.id(id + "_head");
                 List<Drop> headDrops = drops.computeIfAbsent(HEAD, k -> new ArrayList<>());
                 if (headDrops.stream().noneMatch(d -> d.item().equals(headItem))) headDrops.add(0, new Drop(headItem, 1, 1, 1F));
             }

@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_bison_hide": {
+      "conditions": {
+        "items": [
+          {
+            "items": "alexsbutchery:bison_hide"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "alexsbutchery:rug/bison_rug"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_bison_hide"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "alexsbutchery:rug/bison_rug"
+    ]
+  }
+}

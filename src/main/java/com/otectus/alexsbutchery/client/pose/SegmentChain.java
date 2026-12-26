@@ -48,7 +48,7 @@ public final class SegmentChain {
         List<Segment> list = new ArrayList<>();
         for (JsonElement e : GsonHelper.getAsJsonArray(json, "parts")) {
             JsonObject part = e.getAsJsonObject();
-            ResourceLocation entity = new ResourceLocation(GsonHelper.getAsString(part, "entity"));
+            ResourceLocation entity = ResourceLocation.parse(GsonHelper.getAsString(part, "entity"));
             CompoundTag data = parse(GsonHelper.getAsString(part, "data", "{}"));
             float spacing = GsonHelper.getAsFloat(part, "spacing", 0.9F);
             int count = GsonHelper.getAsInt(part, "count", 1);

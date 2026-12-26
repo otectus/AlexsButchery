@@ -8,12 +8,12 @@ import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.def.SkinStep;
 import com.otectus.alexsbutchery.registry.ModItems;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -183,7 +183,7 @@ final class ModGuideBook implements DataProvider {
         return MobDefs.all().stream().filter(filter).map(ModGuideBook::carcass).collect(Collectors.joining(","));
     }
 
-    private static String list(Function<ModItems.Entries, RegistryObject<Item>> kind) {
+    private static String list(Function<ModItems.Entries, DeferredHolder<Item, Item>> kind) {
         return ModItems.all().stream().map(kind).filter(Objects::nonNull).map(ModGuideBook::id).collect(Collectors.joining(","));
     }
 
@@ -195,8 +195,8 @@ final class ModGuideBook implements DataProvider {
         return id(ModItems.of(def).carcass());
     }
 
-    private static String id(RegistryObject<Item> item) {
-        return Objects.requireNonNull(ForgeRegistries.ITEMS.getKey(item.get())).toString();
+    private static String id(DeferredHolder<Item, Item> item) {
+        return Objects.requireNonNull(BuiltInRegistries.ITEM.getKey(item.get())).toString();
     }
 
     private void write(CachedOutput cache, String path, JsonObject json) {

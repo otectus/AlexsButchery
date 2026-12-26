@@ -3,6 +3,7 @@ package com.otectus.alexsbutchery.block.entity;
 import com.otectus.alexsbutchery.block.SkinRackBlock;
 import com.otectus.alexsbutchery.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -63,24 +64,24 @@ public class SkinRackBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        if (!skin.isEmpty()) tag.put("Skin", skin.save(new CompoundTag()));
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        if (!skin.isEmpty()) tag.put("Skin", skin.save(registries));
         tag.putInt("Stage", stage);
         tag.putInt("CureTicks", cureTicks);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        skin = tag.contains("Skin") ? ItemStack.of(tag.getCompound("Skin")) : ItemStack.EMPTY;
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        skin = tag.contains("Skin") ? ItemStack.parseOptional(registries, tag.getCompound("Skin")) : ItemStack.EMPTY;
         stage = tag.getInt("Stage");
         cureTicks = tag.getInt("CureTicks");
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
     }
 
     @Nullable

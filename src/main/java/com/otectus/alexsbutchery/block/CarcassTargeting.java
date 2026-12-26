@@ -7,7 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -72,7 +72,7 @@ public final class CarcassTargeting {
     private static BlockHitResult serverPick(ServerPlayer player) {
         Vec3 eye = player.getEyePosition();
         // Use the same block-reach attribute and creative allowance as the client, without extra range.
-        return pick(player.level(), eye, eye.add(player.getLookAngle().scale(player.getBlockReach())), player);
+        return pick(player.level(), eye, eye.add(player.getLookAngle().scale(player.blockInteractionRange())), player);
     }
 
     public static boolean canReach(ServerPlayer player, BlockPos pos) {

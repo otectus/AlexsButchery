@@ -2,11 +2,11 @@ package com.otectus.alexsbutchery.data;
 
 import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
 import com.otectus.alexsbutchery.block.SkinRackBlock;
-import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
-import com.otectus.alexsbutchery.butcher.PortableCarcass;
+import com.otectus.alexsbutchery.butcher.CopyCarcassDataFunction;
 import com.otectus.alexsbutchery.compat.ButcheryHooks;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import net.minecraft.advancements.critereon.StatePropertiesPredicate;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.data.loot.BlockLootSubProvider;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.ItemLike;
@@ -16,24 +16,21 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.AlternativesEntry;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
-import net.minecraft.world.level.storage.loot.functions.CopyNbtFunction;
+import net.minecraft.world.level.storage.loot.functions.LootItemConditionalFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemBlockStatePropertyCondition;
-import net.minecraft.world.level.storage.loot.providers.nbt.ContextNbtProvider;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 /**
  * What breaking a mob block drops. A whole carcass (Butchery states 0 and 1) comes back as its item with the mob
- * snapshot and whatever bleeding or acid is under way, which resumes where it is put down again; a carcass mid-butchering
- * is worth only meat scraps, like Butchery's. Heads, mounts, skeletons and rugs drop themselves with the snapshot and
- * nothing else. The skin rack's table drops Butchery's rack; its skin or leather drops as the rack's contents
- * ({@link SkinRackBlock#getDrops}).
+ * snapshot and whatever bleeding or acid is under way; a carcass mid-butchering is worth only meat scraps.
  */
 final class ModBlockLoot extends BlockLootSubProvider {
-    ModBlockLoot() {
-        super(Set.of(), FeatureFlags.REGISTRY.allFlags());
+    ModBlockLoot(HolderLookup.Provider registries) {
+        super(Set.of(), FeatureFlags.REGISTRY.allFlags(), registries);
     }
 
     @Override
@@ -48,7 +45,6 @@ final class ModBlockLoot extends BlockLootSubProvider {
             if (e.rug() != null) add(e.rug().get(), withMobData(e.rug().get().asItem()));
         }
         Block rack = ModBlocks.SKIN_RACK.get();
-        // The skin or leather on it is the rack's contents, dropped by SkinRackBlock itself; only the rack is loot.
         add(rack, LootTable.lootTable()
                 .withPool(applyExplosionCondition(ButcheryHooks.skinRack(), LootPool.lootPool().setRolls(ConstantValue.exactly(1))
                         .add(LootItem.lootTableItem(ButcheryHooks.skinRack())))));
@@ -71,21 +67,17 @@ final class ModBlockLoot extends BlockLootSubProvider {
                 .add(LootItem.lootTableItem(item).apply(copyMobData())));
     }
 
-    /** The appearance only: {@code MobData}, nothing else of the block entity. */
-    static CopyNbtFunction.Builder copyMobData() {
-        return CopyNbtFunction.copyData(ContextNbtProvider.BLOCK_ENTITY)
-                .copy(CarcassBlockEntity.MOB_DATA, "BlockEntityTag." + CarcassBlockEntity.MOB_DATA);
+    static LootItemConditionalFunction.Builder<?> copyMobData() {
+        return CopyCarcassDataFunction.mobDataOnly();
     }
 
-    private static CopyNbtFunction.Builder copyMobDataAndProcess() {
-        CopyNbtFunction.Builder copy = copyMobData();
-        for (String field : PortableCarcass.PROCESS_FIELDS) copy.copy(field, "BlockEntityTag." + field);
-        return copy;
+    private static LootItemConditionalFunction.Builder<?> copyMobDataAndProcess() {
+        return CopyCarcassDataFunction.mobDataAndProcess();
     }
 
     @Override
     protected Iterable<Block> getKnownBlocks() {
-        List<Block> blocks = new java.util.ArrayList<>(List.of(ModBlocks.allBlocks()));
+        List<Block> blocks = new ArrayList<>(List.of(ModBlocks.allBlocks()));
         blocks.add(ModBlocks.SKIN_RACK.get());
         return blocks;
     }

@@ -2,7 +2,6 @@ package com.otectus.alexsbutchery.test;
 
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
-import com.otectus.alexsbutchery.compat.CompatState;
 import com.otectus.alexsbutchery.def.MobDef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,13 +16,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -32,7 +31,6 @@ import static com.otectus.alexsbutchery.test.CompatTestSupport.amd;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.drops;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.expectedMeatProvider;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.item;
-import static com.otectus.alexsbutchery.test.CompatTestSupport.key;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.keys;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.mob;
 import static com.otectus.alexsbutchery.test.CompatTestSupport.state;
@@ -45,16 +43,11 @@ import static com.otectus.alexsbutchery.test.TestSupport.clearItems;
 @PrefixGameTestTemplate(false)
 public final class CompatIntegrityTests {
 
-    /**
-     * Carcasses saved by 0.1.2 mid-way (same blocks, Butchery state numbers and snapshot keys) continue under the current
-     * rules: the remaining cuts yield the selected provider's meat and no completed stage pays again.
-     */
     @GameTest(template = "empty")
     public static void savedCarcassesContinueWithoutRepeats(GameTestHelper h) {
         var player = TestSupport.player(h);
         MobDef bison = mob("bison");
         String provider = expectedMeatProvider("bison", state(h).policy());
-        // Ground, drained, head taken and skinned (state 7): an old snapshot holds only Alex's Mobs' own keys.
         CompoundTag old = new CompoundTag();
         old.putInt("Age", 0);
         CompatTestSupport.place(h, bison, true, ORIGIN, 7, old);
@@ -69,13 +62,11 @@ public final class CompatIntegrityTests {
             default -> "butchery:raw_chuck_steak";
         };
         h.assertTrue(all.containsKey(item(meat)), "the remaining cuts follow today's rules (" + provider + "): " + keys(all));
-        // Hanging, drained, one cut done (state 4): two cuts left.
         BlockPos hook = ORIGIN.above(2);
         h.setBlock(hook, TestSupport.butcheryBlock("hook").defaultBlockState());
         CompatTestSupport.place(h, mob("grizzly_bear"), true, hook.below(), 4, old);
         Map<String, Map<Item, Integer>> hanging = CompatTestSupport.process(h, hook.below(), player);
         h.assertTrue(hanging.keySet().equals(Set.of(MobDef.CUT_2, MobDef.CUT_3)), "a hanging carcass after its first cut has two left: " + hanging.keySet());
-        // A carcass without any snapshot (the oldest saves) still resolves; variant rules fall back to native.
         MobDef shrimp = mob("mantis_shrimp");
         CompatTestSupport.place(h, shrimp, false, ORIGIN.east(2), 0, new CompoundTag());
         Map<Item, Integer> tail = CompatTestSupport.process(h, ORIGIN.east(2), player).get(MobDef.CUT_1);
@@ -83,23 +74,20 @@ public final class CompatIntegrityTests {
         h.succeed();
     }
 
-    /** A wrong tool, a cancelled interaction and repeated clicks never advance or pay a stage twice. */
     @GameTest(template = "empty")
     public static void stagesArePaidOnce(GameTestHelper h) {
         MobDef croc = mob("crocodile");
         var player = TestSupport.player(h);
         CompatTestSupport.placeReady(h, croc, ORIGIN, new CompoundTag());
-        // Wrong tools: a sword never cuts; a knife does not take a head.
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         h.assertTrue(TestSupport.use(h, ORIGIN, player) == InteractionResult.PASS, "a sword does nothing");
         player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_skinning_knife"));
         TestSupport.use(h, ORIGIN, player);
         h.assertTrue(stage(h) == 0 && drops(h).isEmpty(), "the knife cannot take the head; nothing dropped");
-        // A protection mod cancelling the click: the server-side interaction path never reaches the block.
         Consumer<PlayerInteractEvent.RightClickBlock> deny = e -> {
             if (e.getPos().equals(h.absolutePos(ORIGIN))) e.setCanceled(true);
         };
-        MinecraftForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, PlayerInteractEvent.RightClickBlock.class, deny);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, PlayerInteractEvent.RightClickBlock.class, deny);
         try {
             player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_cleaver"));
             BlockPos abs = h.absolutePos(ORIGIN);
@@ -107,12 +95,11 @@ public final class CompatIntegrityTests {
                     new BlockHitResult(Vec3.atCenterOf(abs), Direction.SOUTH, abs, false));
             h.assertTrue(stage(h) == 0 && drops(h).isEmpty(), "a cancelled interaction neither advances nor pays");
         } finally {
-            MinecraftForge.EVENT_BUS.unregister(deny);
+            NeoForge.EVENT_BUS.unregister(deny);
         }
-        // Each click pays exactly the next stage, whoever clicks; the last removes the block.
         var other = TestSupport.player(h);
         int clicks = 0;
-        Map<String, Integer> paid = new java.util.LinkedHashMap<>();
+        Map<String, Integer> paid = new LinkedHashMap<>();
         while (h.getBlockState(ORIGIN).getBlock() instanceof AbstractCarcassBlock && clicks < 10) {
             var who = clicks % 2 == 0 ? player : other;
             int before = stage(h);
@@ -129,7 +116,6 @@ public final class CompatIntegrityTests {
         h.succeed();
     }
 
-    /** Creative tabs hide an item of ours only when no creature yields it under the current rules. */
     @GameTest(template = "empty")
     public static void hiddenItemsFollowEveryRelevantSource(GameTestHelper h) {
         Set<ResourceLocation> hidden = state(h).hiddenItems();

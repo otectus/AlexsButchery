@@ -1,21 +1,32 @@
 package com.otectus.alexsbutchery.client.render;
 
-import com.otectus.alexsbutchery.block.*;
+import com.otectus.alexsbutchery.block.DrainedCarcassBlock;
+import com.otectus.alexsbutchery.block.HeadBlock;
+import com.otectus.alexsbutchery.block.HeadMountBlock;
+import com.otectus.alexsbutchery.block.MobBlock;
+import com.otectus.alexsbutchery.block.RugBlock;
+import com.otectus.alexsbutchery.block.SkeletonBlock;
+import com.otectus.alexsbutchery.block.StagedCarcassBlock;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
+import com.otectus.alexsbutchery.butcher.PortableCarcass;
 import com.otectus.alexsbutchery.butcher.Stages;
 import com.otectus.alexsbutchery.client.pose.PoseProfiles;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /** An owned appearance snapshot and actual stage, independent of world, support and display pose. */
 public final class CarcassVisualState {
     public enum Form { BODY, HEAD, MOUNT, RUG }
-    private static final java.util.List<CarcassVisualState> CACHE = new java.util.ArrayList<>();
+    private static final List<CarcassVisualState> CACHE = new ArrayList<>();
     static void clear() { CACHE.clear(); }
     private final BlockState state;
     private final CompoundTag appearance;
@@ -55,17 +66,9 @@ public final class CarcassVisualState {
     @Nullable public static CarcassVisualState from(ItemStack stack) {
         if (!(stack.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof MobBlock)) return null;
         BlockState state = item.getBlock().defaultBlockState();
-        CompoundTag properties = stack.getTagElement("BlockStateTag");
-        if (properties != null) for (String name : properties.getAllKeys()) {
-            var property = state.getBlock().getStateDefinition().getProperty(name);
-            if (property != null) state = property(state, property, properties.getString(name));
-        }
-        return from(state, BlockItem.getBlockEntityData(stack));
-    }
-
-    private static <T extends Comparable<T>> BlockState property(BlockState state,
-            net.minecraft.world.level.block.state.properties.Property<T> property, String value) {
-        return property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
+        BlockItemStateProperties properties = stack.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY);
+        if (!properties.isEmpty()) state = properties.apply(state);
+        return from(state, PortableCarcass.blockEntityTag(stack));
     }
 
     public BlockState state() { return state; }

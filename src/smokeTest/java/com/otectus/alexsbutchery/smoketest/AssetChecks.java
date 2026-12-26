@@ -8,10 +8,12 @@ import com.otectus.alexsbutchery.butcher.Stages;
 import com.otectus.alexsbutchery.client.pose.PoseProfiles;
 import com.otectus.alexsbutchery.client.render.CarcassModels;
 import com.otectus.alexsbutchery.client.render.CarcassScene;
+import com.otectus.alexsbutchery.client.render.StageGeometry;
 import com.otectus.alexsbutchery.client.render.StageTextures;
 import com.otectus.alexsbutchery.compat.MobSnapshot;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.def.MobDefs;
+import com.otectus.alexsbutchery.def.SkinStep;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.Direction;
@@ -39,7 +41,7 @@ final class AssetChecks {
             }
             Set<Stages.Action> done = EnumSet.noneOf(Stages.Action.class);
             if (def.hasHead()) done.add(Stages.Action.HEAD);
-            if (def.bleeds() && def.skin() != com.otectus.alexsbutchery.def.SkinStep.NONE) done.add(Stages.Action.SKIN);
+            if (def.bleeds() && def.skin() != SkinStep.NONE) done.add(Stages.Action.SKIN);
             StageTextures.Look look = done.contains(Stages.Action.SKIN) ? StageTextures.Look.SKINNED : StageTextures.Look.FRESH;
             long before = render(def, look, done, empty);
             done.add(Stages.Action.CUT_1);
@@ -113,8 +115,7 @@ final class AssetChecks {
             var shape = handle.shape(data);
             handle.pose(shape);
             Vertices vertices = new Vertices();
-            // Render without entity scale: this must detect the actual alternate tusk geometry.
-            com.otectus.alexsbutchery.client.render.StageGeometry.render(shape, PoseProfiles.get(elephant), true,
+            StageGeometry.render(shape, PoseProfiles.get(elephant), true,
                     StageTextures.Look.BONE, Set.of(), true, new PoseStack(), type -> vertices, 15728880);
             hashes[i] = vertices.hash;
         }
@@ -127,7 +128,7 @@ final class AssetChecks {
         var subject = new CarcassScene.Subject(def, CarcassModels.get(def.entity()), PoseProfiles.get(def), new CompoundTag(),
                 StageTextures.Look.SKINNED, EnumSet.of(Stages.Action.HEAD, Stages.Action.SKIN, Stages.Action.CUT_1, Stages.Action.CUT_2));
         Vertices broken = new Vertices() {
-            @Override public VertexConsumer vertex(double x, double y, double z) { throw new IllegalStateException("asset-test-interruption"); }
+            @Override public VertexConsumer addVertex(float x, float y, float z) { throw new IllegalStateException("asset-test-interruption"); }
         };
         boolean threw = false;
         try { CarcassScene.renderLying(subject, Direction.SOUTH, new PoseStack(), type -> broken, 15728880); }
@@ -161,18 +162,19 @@ final class AssetChecks {
     private static class Vertices implements VertexConsumer {
         long hash = 1;
         int count;
-        public VertexConsumer vertex(double x, double y, double z) {
-            hash = hash * 31 + Math.round(x * 10000); hash = hash * 31 + Math.round(y * 10000); hash = hash * 31 + Math.round(z * 10000);
-            count++; return this;
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            hash = hash * 31 + Math.round(x * 10000D);
+            hash = hash * 31 + Math.round(y * 10000D);
+            hash = hash * 31 + Math.round(z * 10000D);
+            count++;
+            return this;
         }
-        public VertexConsumer color(int r, int g, int b, int a) { return this; }
-        public VertexConsumer uv(float u, float v) { return this; }
-        public VertexConsumer overlayCoords(int u, int v) { return this; }
-        public VertexConsumer uv2(int u, int v) { return this; }
-        public VertexConsumer normal(float x, float y, float z) { return this; }
-        public void endVertex() {}
-        public void defaultColor(int r, int g, int b, int a) {}
-        public void unsetDefaultColor() {}
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
     private AssetChecks() {}
 }

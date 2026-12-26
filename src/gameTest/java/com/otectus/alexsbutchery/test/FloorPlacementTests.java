@@ -17,8 +17,8 @@ import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,8 +28,7 @@ import static com.otectus.alexsbutchery.test.TestSupport.butcheryItem;
 import static com.otectus.alexsbutchery.test.TestSupport.count;
 
 /**
- * Where a floor carcass comes to rest when its mob dies standing on or in something other than a full block. The
- * block the mob stood in must survive, and a kill with nowhere to put the carcass keeps the mob's ordinary drops.
+ * Where a floor carcass comes to rest when its mob dies standing on or in something other than a full block.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -61,13 +60,11 @@ public final class FloorPlacementTests {
         standOn(h, Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 4), .375, COLUMN.above());
     }
 
-    /** A single snow layer is replaceable, as it is for a falling block: the carcass takes its place. */
     @GameTest(template = "empty")
     public static void thinSnowIsReplaced(GameTestHelper h) {
         standOn(h, Blocks.SNOW.defaultBlockState(), 0, COLUMN);
     }
 
-    /** Sinks through two blocks of water to the bottom, replacing only the water it lands in. */
     @GameTest(template = "empty")
     public static void sinksThroughWater(GameTestHelper h) {
         h.setBlock(COLUMN.below(), Blocks.STONE);
@@ -90,7 +87,6 @@ public final class FloorPlacementTests {
         h.succeed();
     }
 
-    /** Killed in the air: comes to rest on the ground straight below, with no falling entity left behind. */
     @GameTest(template = "empty")
     public static void midAirKillRestsOnTheGround(GameTestHelper h) {
         h.setBlock(COLUMN.below(), Blocks.STONE);
@@ -99,7 +95,6 @@ public final class FloorPlacementTests {
         h.succeed();
     }
 
-    /** Entombed with no space above: no carcass, no block replaced, the drops stay ordinary. */
     @GameTest(template = "empty")
     public static void entombedKillKeepsItsDrops(GameTestHelper h) {
         h.setBlock(COLUMN.below(), Blocks.STONE);
@@ -112,7 +107,6 @@ public final class FloorPlacementTests {
         h.succeed();
     }
 
-    /** Nothing below the build limit can hold a carcass. */
     @GameTest(template = "empty")
     public static void noRestingPlaceBelowTheWorld(GameTestHelper h) {
         var level = h.getLevel();
@@ -121,7 +115,6 @@ public final class FloorPlacementTests {
         h.succeed();
     }
 
-    /** Stands the elephant on {@code support} (its collision top at {@code top}), kills it and checks the result. */
     private static void standOn(GameTestHelper h, BlockState support, double top, BlockPos expected) {
         h.setBlock(COLUMN.below(), Blocks.STONE);
         h.setBlock(COLUMN, support);

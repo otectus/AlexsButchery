@@ -21,25 +21,14 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 /**
  * Draining a fresh carcass, the way Butchery does it: a cleaver starts it, blood drips and fills the first blood
  * grate below every 45 ticks (50 mB a time), and after the mob's fill count the block becomes the drained carcass.
- * Butchery's "Instant Bleeding" option skips the wait. Blood puddles follow Butchery's own rule on every click.
- *
- * <p>The blood class ({@link BloodClass}) and the fills already emitted, both saved with the carcass, decide how much
- * blood it still owes. Instant bleeding pays exactly that remainder through the same 50 mB grate fill timed bleeding uses,
- * one fill at a time, so both give 250, 1000 or 2000 mB whatever Butchery's own instant procedure does (Butchery 5.2
- * fills 1000 mB at once, 5.3 only 50). How much a full or missing grate accepts never changes when the carcass is done:
- * blood that finds no room is lost, as with timed bleeding.
  */
 public final class Bleeding {
 
-    /**
-     * Whether this fresh carcass can bleed at its current position. Ground permission is independent of its serialized
-     * pose; otherwise the hanging pose is only meaningful while a real Butchery hook or rope still supports it.
-     */
     public static boolean canBleedAt(BlockGetter level, BlockPos pos, BlockState state, MobDef def) {
         if (!(state.getBlock() instanceof CarcassBlock fresh)) return false;
         return CarcassPolicy.current().canBleedOnGround(def)
@@ -57,8 +46,6 @@ public final class Bleeding {
             if (player instanceof ServerPlayer sp) ButcheringTrigger.INSTANCE.trigger(sp, def, ButcheringTrigger.Action.BLEED);
             level.playSound(null, pos, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.BLOCKS, 1.0F, 1.0F);
         }
-        // Also a carcass that started bleeding before Instant Bleeding was turned on, or was carried mid-way: it finishes
-        // with what it still owes, never a whole new carcass's worth.
         if (ButcheryHooks.instantBleed()) {
             finish(level, pos, state, carcass);
             return InteractionResult.CONSUME;
@@ -67,10 +54,6 @@ public final class Bleeding {
         return InteractionResult.CONSUME;
     }
 
-    /**
-     * One tick of timed bleeding. A hookable carcass bleeds only while it hangs: carried and put down on the ground, it
-     * keeps its clock and fills until it is hung again. Floor carcasses bleed where they lie.
-     */
     public static void tick(Level level, BlockPos pos, BlockState state, CarcassBlockEntity carcass) {
         MobDef def = carcass.def();
         BloodClass blood = def.blood();
@@ -84,7 +67,6 @@ public final class Bleeding {
         if (carcass.remainingFills() == 0) convert(level, pos, state, carcass);
     }
 
-    /** Instant bleeding: the fills this carcass still owes, at once, then the drained carcass. */
     static void finish(Level level, BlockPos pos, BlockState state, CarcassBlockEntity carcass) {
         MobDef def = carcass.def();
         int owed = carcass.remainingFills();
@@ -96,10 +78,9 @@ public final class Bleeding {
         convert(level, pos, state, carcass);
     }
 
-    /** Replaces the fresh carcass with the drained one in the matching position (hanging stays hanging). */
     public static void convert(Level level, BlockPos pos, BlockState state, CarcassBlockEntity carcass) {
         MobDef def = carcass.def();
-        RegistryObject<DrainedCarcassBlock> drained = ModBlocks.of(def).drained();
+        DeferredHolder<Block, DrainedCarcassBlock> drained = ModBlocks.of(def).drained();
         if (drained == null || !(state.getBlock() instanceof CarcassBlock fresh) || level.getBlockEntity(pos) != carcass
                 || level.getBlockState(pos) != state) return;
         boolean hanging = fresh.hanging(state);

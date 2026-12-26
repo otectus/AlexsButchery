@@ -38,10 +38,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import javax.annotation.Nullable;
 import java.nio.charset.StandardCharsets;
@@ -59,26 +60,30 @@ import java.util.Map;
  * on overhanging anatomy, normal use and mining packets, and forged, out-of-reach and walled-off packets that the
  * server must refuse. The server decides every outcome, so success means client and server geometry agree.
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class RemoteChecks {
     static final String SERVER = System.getProperty("alexsbutchery.smoketest.remoteServer", "");
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
     private static final Map<String, Object> checks = new LinkedHashMap<>();
     private static final List<Step> steps = new ArrayList<>();
-    private static int titleTicks, worldTicks, stepTick;
+    private static int titleTicks, worldTicks, stepTick, disconnectTicks;
     private static boolean done;
     private static BlockPos target;
 
     private interface Step { boolean run(Minecraft mc, int tick); }
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (SERVER.isEmpty() || OUTPUT == null || done || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (SERVER.isEmpty() || OUTPUT == null || done) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             if (mc.player == null || mc.level == null) {
                 if (mc.screen instanceof TitleScreen && ++titleTicks == 40)
-                    ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(SERVER), new ServerData("remote", SERVER, false), false);
+                    ConnectScreen.startConnecting(mc.screen, mc, ServerAddress.parseString(SERVER),
+                            new ServerData("remote", SERVER, ServerData.Type.OTHER), false, null);
+                else if (titleTicks >= 40 && mc.screen != null && !(mc.screen instanceof TitleScreen)
+                        && !(mc.screen instanceof ConnectScreen) && ++disconnectTicks == 20)
+                    finish(mc, "connect_failed:" + mc.screen.getClass().getSimpleName());
                 if (titleTicks > 0 && worldTicks > 0) finish(mc, "disconnected");
                 return;
             }
@@ -111,10 +116,10 @@ public final class RemoteChecks {
 
     /** The fluid amount in the server's {@code /data get block} reply for the grate, in mB. */
     private static volatile Integer grateMb;
-    private static final java.util.regex.Pattern AMOUNT = java.util.regex.Pattern.compile("Amount: (\\d+)");
+    private static final java.util.regex.Pattern AMOUNT = java.util.regex.Pattern.compile("(?i)amount: (\\d+)");
 
     @SubscribeEvent
-    public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent event) {
+    public static void onChat(ClientChatReceivedEvent event) {
         if (SERVER.isEmpty()) return;
         String text = event.getMessage().getString();
         var m = DIGEST.matcher(text);
@@ -233,7 +238,7 @@ public final class RemoteChecks {
             }
             if (t == 45) {
                 checks.put("remote_forged_coordinates_refused", isFreshDrained(mc2, drained));
-                Vec3 back = mc2.player.getEyePosition().add(mc2.player.getLookAngle().scale(-(mc2.player.getBlockReach() + 1)));
+                Vec3 back = mc2.player.getEyePosition().add(mc2.player.getLookAngle().scale(-(mc2.player.blockInteractionRange() + 1)));
                 command(mc2, "tp @s " + back.x + " " + (back.y - mc2.player.getEyeHeight()) + " " + back.z);
             }
             if (t == 60) mc2.player.connection.send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, lastHit, 901));
@@ -288,7 +293,8 @@ public final class RemoteChecks {
                 command(mc, "setblock " + xyz(wall) + " minecraft:stone");
                 command(mc, "setblock " + xyz(at) + " minecraft:air");
                 command(mc, "kill @e[type=item,distance=..64]");
-                command(mc, "item replace entity @s weapon.mainhand with " + mountItem + "{BlockEntityTag:{" + CarcassBlockEntity.MOB_DATA + ":{White:1b}}}");
+                command(mc, "item replace entity @s weapon.mainhand with " + mountItem
+                        + "[minecraft:block_entity_data={id:\"alexsbutchery:carcass\"," + CarcassBlockEntity.MOB_DATA + ":{White:1b}}]");
                 standSouthOf(mc, wall);
             }
             if (t >= 20 && t <= 40 && t % 5 == 0 && !Boolean.TRUE.equals(checks.get("remote_trophy_used_on_wall"))) {
@@ -310,7 +316,7 @@ public final class RemoteChecks {
                 List<ItemStack> dropped = mc.level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(3).expandTowards(0, -10, 0)).stream()
                         .map(ItemEntity::getItem).filter(stack -> stack.is(mount.asItem())).toList();
                 CompoundTag look = dropped.size() == 1 ? TrophyData.appearance(dropped.get(0)) : null;
-                checks.put("remote_trophy_drops", dropped.stream().map(stack -> stack.getCount() + " " + stack.getTag()).toList());
+                checks.put("remote_trophy_drops", dropped.stream().map(stack -> stack.getCount() + " " + stack.getComponents()).toList());
                 checks.put("remote_trophy_drops_one_with_look", dropped.size() == 1 && dropped.get(0).getCount() == 1 && look != null && look.getBoolean("White"));
                 command(mc, "kill @e[type=item,distance=..64]");
             }
@@ -340,7 +346,7 @@ public final class RemoteChecks {
             if (t == 120) {
                 checks.putIfAbsent("remote_jade_hung_cow", "no server data");
                 checks.put("remote_jade_hung_cow_asks_for_cleaver", List.of("jade.alexsbutchery.next").equals(checks.get("remote_jade_hung_cow")));
-                command(mc, "data merge block " + xyz(cow) + " {ForgeData:{isBleeding:1b}}");
+                command(mc, "data merge block " + xyz(cow) + " {NeoForgeData:{isBleeding:1b}}");
             }
             if (t > 125 && t < 240 && !checks.containsKey("remote_jade_bleeding_cow")) {
                 List<String> lines = jadeNativeLines(mc, cow);

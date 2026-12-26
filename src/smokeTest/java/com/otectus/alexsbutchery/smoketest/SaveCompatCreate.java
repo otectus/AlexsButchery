@@ -30,10 +30,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -44,7 +45,7 @@ import java.nio.file.Path;
  * state, plus {@code save-compat.json} naming each block's state and block entity data. Uses only API present since
  * 0.1.1, so the released build can write the world that {@link SaveCompatVerify} later opens with the update.
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class SaveCompatCreate {
     static final String MODE = System.getProperty("alexsbutchery.smoketest.saveCompat", "");
     static final boolean ENABLED = MODE.equals("create") || MODE.equals("verify");
@@ -54,8 +55,8 @@ public final class SaveCompatCreate {
     private static boolean done;
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (!MODE.equals("create") || OUTPUT == null || done || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (!MODE.equals("create") || OUTPUT == null || done) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {
             if (mc.screen instanceof TitleScreen && ++titleTicks == 40) {
@@ -63,7 +64,8 @@ public final class SaveCompatCreate {
                 LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
                         WorldDataConfiguration.DEFAULT);
                 mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(20261011L, false, false),
-                        access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+                        access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                        mc.screen);
             }
             return;
         }
@@ -150,12 +152,12 @@ public final class SaveCompatCreate {
             entry.addProperty("y", pos.getY());
             entry.addProperty("z", pos.getZ());
             entry.addProperty("state", NbtUtils.writeBlockState(level.getBlockState(pos)).toString());
-            entry.addProperty("block_entity", be.saveWithoutMetadata().toString());
+            entry.addProperty("block_entity", be.saveWithoutMetadata(level.registryAccess()).toString());
             entries.add(entry);
         }
         JsonObject manifest = new JsonObject();
         manifest.addProperty("world", server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString());
-        manifest.addProperty("mod_version", net.minecraftforge.fml.ModList.get().getModContainerById(AlexsButchery.MOD_ID)
+        manifest.addProperty("mod_version", ModList.get().getModContainerById(AlexsButchery.MOD_ID)
                 .map(c -> c.getModInfo().getVersion().toString()).orElse("?"));
         manifest.addProperty("x", base.getX());
         manifest.addProperty("y", base.getY());

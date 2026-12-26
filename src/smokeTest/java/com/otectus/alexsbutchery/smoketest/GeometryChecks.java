@@ -14,8 +14,8 @@ import com.otectus.alexsbutchery.client.render.ModelBounds;
 import com.otectus.alexsbutchery.compat.ButcheryHooks;
 import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Timer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -151,10 +151,10 @@ final class GeometryChecks {
                 ModelBounds chin = new ModelBounds();
                 ModelBounds mesh = new ModelBounds() {
                     int vertices;
-                    @Override public VertexConsumer vertex(double x, double y, double z) {
+                    @Override public VertexConsumer addVertex(float x, float y, float z) {
                         // The first solid cube is the skull/jaw, not the bison's hanging beard plane.
-                        if (vertices++ < 24) chin.vertex(x, y, z);
-                        return super.vertex(x, y, z);
+                        if (vertices++ < 24) chin.addVertex(x, y, z);
+                        return super.addVertex(x, y, z);
                     }
                 };
                 CarcassScene.renderRugHead(handle, PoseProfiles.get(def), new CompoundTag(), facing, new PoseStack(), type -> mesh, 15728880);
@@ -178,20 +178,27 @@ final class GeometryChecks {
         var shape = handle.shape(null);
         EntityLaviathan dummy = (EntityLaviathan) handle.dummy();
         try {
-            var field = java.util.Arrays.stream(Minecraft.class.getDeclaredFields()).filter(f -> f.getType() == Timer.class).findFirst().orElseThrow();
+            var field = java.util.Arrays.stream(Minecraft.class.getDeclaredFields())
+                    .filter(f -> f.getType() == DeltaTracker.Timer.class).findFirst().orElseThrow();
             field.setAccessible(true);
-            Timer timer = (Timer) field.get(Minecraft.getInstance());
-            float previous = timer.partialTick;
+            DeltaTracker.Timer timer = (DeltaTracker.Timer) field.get(Minecraft.getInstance());
+            var residualField = DeltaTracker.Timer.class.getDeclaredField("deltaTickResidual");
+            var pausedResidualField = DeltaTracker.Timer.class.getDeclaredField("pausedDeltaTickResidual");
+            residualField.setAccessible(true);
+            pausedResidualField.setAccessible(true);
+            float previous = residualField.getFloat(timer);
+            float previousPaused = pausedResidualField.getFloat(timer);
             var raw = new HashSet<Long>();
             var fixed = new HashSet<Long>();
             try {
                 for (float frame : new float[]{0F, .25F, .75F, 1F}) {
-                    timer.partialTick = frame;
+                    residualField.setFloat(timer, frame);
+                    pausedResidualField.setFloat(timer, frame);
                     // Reproduce the unticked dummy's mismatched interpolation endpoints.
                     dummy.yBodyRot = 90; dummy.yBodyRotO = dummy.yHeadRot = dummy.yHeadRotO = 0;
                     shape.model().setupAnim(dummy, 0, 0, 0, 0, 0);
                     Fingerprint before = new Fingerprint();
-                    shape.model().renderToBuffer(new PoseStack(), before, 15728880, 0, 1, 1, 1, 1);
+                    shape.model().renderToBuffer(new PoseStack(), before, 15728880, 0);
                     raw.add(before.hash);
                     var livingPose = pose(shape);
                     Fingerprint after = new Fingerprint();
@@ -199,7 +206,10 @@ final class GeometryChecks {
                     fixed.add(after.hash);
                     if (!livingPose.equals(pose(shape))) checks.put("laviathan_living_pose_restored", false);
                 }
-            } finally { timer.partialTick = previous; }
+            } finally {
+                residualField.setFloat(timer, previous);
+                pausedResidualField.setFloat(timer, previousPaused);
+            }
             checks.put("laviathan_original_jitter_reproduced", raw.size() > 1);
             checks.put("laviathan_frozen_across_frame_fractions", fixed.size() == 1);
             checks.putIfAbsent("laviathan_living_pose_restored", true);
@@ -265,7 +275,7 @@ final class GeometryChecks {
                 {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
         for (int[] face : faces) for (int corner : face) {
             Vector3f vertex = vertices[corner];
-            mesh.vertex(vertex.x, vertex.y, vertex.z).endVertex();
+            mesh.addVertex(vertex.x, vertex.y, vertex.z);
         }
     }
 
@@ -354,7 +364,7 @@ final class GeometryChecks {
             cube.clear();
         }
 
-        @Override public VertexConsumer vertex(double x, double y, double z) {
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
             renderedFloor = Math.min(renderedFloor, y);
             if (!outside && selection.stream().noneMatch(box -> box.inflate(.0001).contains(x, y, z))) {
                 outside = true;
@@ -362,15 +372,15 @@ final class GeometryChecks {
             }
             cube.add(new Vec3(x, y, z));
             if (cube.size() == 24) finishCube();
-            return super.vertex(x, y, z);
+            return super.addVertex(x, y, z);
         }
     }
 
     private static class Fingerprint extends ModelBounds {
         long hash = 1;
-        @Override public VertexConsumer vertex(double x, double y, double z) {
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
             hash = hash * 31 + Math.round(x * 100000); hash = hash * 31 + Math.round(y * 100000); hash = hash * 31 + Math.round(z * 100000);
-            return super.vertex(x, y, z);
+            return super.addVertex(x, y, z);
         }
     }
     private GeometryChecks() {}

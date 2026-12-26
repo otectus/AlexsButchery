@@ -2,13 +2,13 @@ package com.otectus.alexsbutchery.smoketest;
 
 import com.google.gson.GsonBuilder;
 import com.otectus.alexsbutchery.AlexsButchery;
+import com.otectus.alexsbutchery.butcher.CarcassPolicy;
 import com.otectus.alexsbutchery.compat.CompatState;
 import com.otectus.alexsbutchery.compat.CompatView;
-import com.otectus.alexsbutchery.butcher.CarcassPolicy;
 import com.otectus.alexsbutchery.def.DeathSpawnMode;
 import com.otectus.alexsbutchery.def.MobDefs;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -19,13 +19,14 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,17 +34,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Two single-player worlds with different compatibility settings in one client process ({@code -PcompatWorlds}): the
- * first with the defaults, the second created with {@code preferExternalProducts = false} through Forge's
- * {@code defaultconfigs}. Each world's server builds its own rules, a {@code /reload} rebuilds them and re-sends the
- * view, the client's view and JEI follow the world it is in, and leaving a world clears them. Writes
- * {@code compat-worlds-result.json}.
+ * Two single-player worlds with different compatibility settings in one client process ({@code -PcompatWorlds}).
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class CompatWorldChecks {
     static final boolean ENABLED = Boolean.getBoolean("alexsbutchery.smoketest.compatWorlds");
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
-    private static final Path DEFAULT_CONFIG = FMLPaths.GAMEDIR.get().resolve("defaultconfigs").resolve("alexsbutchery-server.toml");
+    private static final Path DEFAULT_CONFIG = FMLPaths.CONFIGDIR.get().resolve("alexsbutchery-server.toml");
     private static final Map<String, Object> checks = new LinkedHashMap<>();
     private static int phase, ticks;
     private static boolean done;
@@ -53,20 +50,20 @@ public final class CompatWorldChecks {
     private static CompatState stateBeforeReload;
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (!ENABLED || OUTPUT == null || done || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (!ENABLED || OUTPUT == null || done) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             ticks++;
             switch (phase) {
-                case 0 -> { // title: world A with default settings
+                case 0 -> {
                     if (mc.screen instanceof TitleScreen && ticks >= 40) {
                         Files.deleteIfExists(DEFAULT_CONFIG);
                         create(mc, "CompatWorldA");
                         next();
                     }
                 }
-                case 1 -> { // in world A, then a data reload in it
+                case 1 -> {
                     if (mc.player != null && mc.screen != null && ticks > 20) mc.setScreen(null);
                     if (mc.player != null && ticks == 120) {
                         CompatClientChecks.run(mc, checks, "a_");
@@ -92,7 +89,6 @@ public final class CompatWorldChecks {
                         checks.put("a_reload_same_view", view != null && view.digest().equals(digestA));
                         checkCarcassPolicy("a_reload_", false);
                         if (ModList.get().isLoaded("jei")) {
-                            // The same view again: JEI's Butchering tab keeps its recipe objects and shows the same ones.
                             checks.put("a_reload_jei_holds_no_new_recipes", JeiProbe.held() == jeiHeldBeforeReload);
                             checks.put("a_reload_jei_shows_the_same", JeiProbe.count() == jeiShownBeforeReload);
                         }
@@ -100,7 +96,7 @@ public final class CompatWorldChecks {
                         next();
                     }
                 }
-                case 2 -> { // back at the title: nothing left from world A
+                case 2 -> {
                     if (mc.level == null && mc.screen instanceof TitleScreen && ticks >= 20) {
                         checks.put("view_cleared_on_leaving", CompatView.received() == null);
                         checks.put("carcass_policy_cleared_on_leaving", !CarcassPolicy.hasAuthoritativeSnapshot());
@@ -113,7 +109,7 @@ public final class CompatWorldChecks {
                         next();
                     }
                 }
-                case 3 -> { // in world B: native mode, its own rules
+                case 3 -> {
                     if (mc.player != null && mc.screen != null && ticks > 20) mc.setScreen(null);
                     if (mc.player != null && ticks == 120) {
                         CompatClientChecks.run(mc, checks, "b_");
@@ -163,12 +159,13 @@ public final class CompatWorldChecks {
         String name = base + System.currentTimeMillis();
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT);
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(20261025L, false, false),
-                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                mc.screen);
     }
 
     private static void leave(Minecraft mc) {
         mc.level.disconnect();
-        mc.clearLevel(new GenericDirtMessageScreen(Component.translatable("menu.savingLevel")));
+        mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
         mc.setScreen(new TitleScreen());
     }
 
@@ -176,7 +173,7 @@ public final class CompatWorldChecks {
         done = true;
         try {
             Files.deleteIfExists(DEFAULT_CONFIG);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             checks.put("cleanup", e.toString());
         }
         boolean pass = !checks.containsKey("exception") && checks.values().stream().noneMatch(v -> v instanceof Boolean b && !b);
@@ -186,7 +183,7 @@ public final class CompatWorldChecks {
         try {
             Files.createDirectories(Path.of(OUTPUT));
             Files.writeString(Path.of(OUTPUT, "compat-worlds-result.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result), StandardCharsets.UTF_8);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             AlexsButchery.LOGGER.error("COMPATWORLDS could not write its result", e);
         }
         AlexsButchery.LOGGER.info("COMPATWORLDS finished: pass={}", pass);

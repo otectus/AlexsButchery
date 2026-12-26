@@ -3,7 +3,7 @@ package com.otectus.alexsbutchery.butcher;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.config.ServerConfig;
 import com.otectus.alexsbutchery.def.MobDef;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /**
  * The official "Butchery: Alex's Mobs Addon" (mod id {@code butchery_alexs_mobs}) covers a handful of creatures.

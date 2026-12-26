@@ -1,0 +1,29 @@
+{
+  "parent": "alexsbutchery:wild_game",
+  "criteria": {
+    "bare_bones": {
+      "conditions": {
+        "action": "acid"
+      },
+      "trigger": "alexsbutchery:butchering"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexsbutchery.bare_bones.description"
+    },
+    "icon": {
+      "count": 1,
+      "id": "butchery:bottle_of_sulfuric_acid"
+    },
+    "title": {
+      "translate": "advancements.alexsbutchery.bare_bones.title"
+    }
+  },
+  "requirements": [
+    [
+      "bare_bones"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

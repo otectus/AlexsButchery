@@ -1,6 +1,6 @@
 package com.otectus.alexsbutchery.compat;
 
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /** Display names and versions of providers; a provider id is normally the supplying mod's id. */
 public final class ProviderNames {

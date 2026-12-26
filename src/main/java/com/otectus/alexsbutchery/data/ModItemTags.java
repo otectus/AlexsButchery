@@ -13,18 +13,19 @@ import net.minecraft.data.PackOutput;
 import net.minecraft.data.tags.ItemTagsProvider;
 import net.minecraft.data.tags.TagsProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.common.data.ExistingFileHelper;
+import net.neoforged.neoforge.common.data.ExistingFileHelper;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * Butchery's item tags (grinder scrap, carcass weight, trophies), our own drop-replacement tag and the cooking addons'
- * product tags we extend with the other addon's equal cuts. {@code #alexsbutchery:replaced_by_carcass} lists every
- * creature's own replaced parts; a carcass kill removes one only for the creature that declares it (and only while it
- * stays in the tag), and an item a pack adds is removed for every carcass kill.
+ * product tags we extend with the other addon's equal cuts.
  */
 final class ModItemTags extends ItemTagsProvider {
 
@@ -35,8 +36,7 @@ final class ModItemTags extends ItemTagsProvider {
 
     @Override
     protected void addTags(HolderLookup.Provider provider) {
-        // Several creatures replace the same item (feathers, bones); the tag lists it once.
-        java.util.Set<ResourceLocation> replaced = new java.util.LinkedHashSet<>();
+        Set<ResourceLocation> replaced = new LinkedHashSet<>();
         for (ModItems.Entries e : ModItems.all()) replaced.addAll(e.def().replacedDrops());
         for (ResourceLocation item : replaced) tag(ModTags.Items.REPLACED_BY_CARCASS).addOptional(item);
         for (ModItems.Entries e : ModItems.all()) {
@@ -62,21 +62,27 @@ final class ModItemTags extends ItemTagsProvider {
             if (e.rug() != null) tag(ModTags.Items.RUGS).add(e.rug().get());
         }
         simpleItemTags();
-        // Equal cuts of the same creature join the other cooking addon's product tag (optional: absent mods are skipped).
         for (CompatDefs.TagJoin join : CompatDefs.tagJoins()) tag(TagKey.create(Registries.ITEM, join.tag())).addOptional(join.item());
     }
 
     private void simpleItemTags() {
         for (ItemDefs.ItemDef def : ItemDefs.all()) {
             Item item = ModItems.simple(def.id()).get();
+            if (def.food()) {
+                tag(ItemTags.MEAT).add(item);
+            }
             switch (def.kind()) {
                 case RAW_MEAT -> {
                     tag(ModTags.Items.FORGE_RAW_MEAT).add(item);
+                    tag(ModTags.Items.C_RAW_MEAT).add(item);
+                    tag(ModTags.Items.C_FOODS_RAW_MEAT).add(item);
                     tag(ModTags.Items.BUTCHERY_RAW_MEAT).add(item);
                     tag(ModTags.Items.BUTCHERY_MEAT).add(item);
                 }
                 case COOKED_MEAT -> {
                     tag(ModTags.Items.FORGE_COOKED_MEAT).add(item);
+                    tag(ModTags.Items.C_COOKED_MEAT).add(item);
+                    tag(ModTags.Items.C_FOODS_COOKED_MEAT).add(item);
                     tag(ModTags.Items.BUTCHERY_MEAT).add(item);
                 }
                 case SKIN -> tag(ModTags.Items.SKINS).add(item);

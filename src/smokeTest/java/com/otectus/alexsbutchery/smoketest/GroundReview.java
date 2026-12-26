@@ -4,12 +4,14 @@ import com.google.gson.GsonBuilder;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
 import com.otectus.alexsbutchery.block.CarcassBounds;
+import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.compat.ButcheryHooks;
 import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -27,28 +29,26 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Close-up ground-contact gallery ({@code -PgroundReview[=label]}): the reported creatures and the side-lying outliers,
- * each on its own gold anchor tile, shot from a low side view, a three-quarter view and within reach with the
- * selection outline. Uses only API present since 0.1.1, so the same gallery can be shot with the released build.
- * Writes {@code run/screenshots/ground_<label>_<subject>_<view>.png} and {@code ground-<label>.json}.
+ * Close-up ground-contact gallery ({@code -PgroundReview[=label]}).
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class GroundReview {
     static final String LABEL = System.getProperty("alexsbutchery.smoketest.groundReview", "");
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
@@ -67,22 +67,23 @@ public final class GroundReview {
     private static final Map<String, Object> index = new LinkedHashMap<>();
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (LABEL.isEmpty() || OUTPUT == null || done || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (LABEL.isEmpty() || OUTPUT == null || done) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {
             if (mc.screen instanceof TitleScreen && ++titleTicks == 40) {
                 String name = "GroundReview" + System.currentTimeMillis();
                 mc.createWorldOpenFlows().createFreshLevel(name, new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                         new GameRules(), WorldDataConfiguration.DEFAULT), new WorldOptions(20261012L, false, false),
-                        access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+                        access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                        mc.screen);
             }
             return;
         }
         int t = ++worldTicks;
         mc.options.pauseOnLostFocus = false;
         if (mc.screen != null && t > 20) mc.setScreen(null);
-        if (t == 20) mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+        if (t == 20) mc.getTutorial().setStep(TutorialSteps.NONE);
         if (t == 60) stage(mc);
         int start = 140, shot = (t - start) / SHOT_TICKS, phase = (t - start) % SHOT_TICKS;
         if (t < start) return;
@@ -91,7 +92,7 @@ public final class GroundReview {
             try {
                 Files.writeString(Path.of(OUTPUT, "ground-" + LABEL + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(index),
                         StandardCharsets.UTF_8);
-            } catch (java.io.IOException e) { AlexsButchery.LOGGER.error("GROUNDREVIEW could not write its index", e); }
+            } catch (IOException e) { AlexsButchery.LOGGER.error("GROUNDREVIEW could not write its index", e); }
             AlexsButchery.LOGGER.info("GROUNDREVIEW finished");
             mc.stop();
             return;
@@ -104,7 +105,7 @@ public final class GroundReview {
             String name = "ground_" + LABEL + "_" + String.join("_", subject) + "_" + view;
             Screenshot.grab(mc.gameDirectory, name + ".png", mc.getMainRenderTarget(), m -> {});
             index.put(name, Map.of("subject", String.join("/", subject), "view", view, "anchor", pos.toShortString(),
-                    "outline_target", mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit ? hit.getBlockPos().toShortString() : "none"));
+                    "outline_target", mc.hitResult instanceof BlockHitResult hit ? hit.getBlockPos().toShortString() : "none"));
         }
     }
 
@@ -140,7 +141,7 @@ public final class GroundReview {
                     level.setBlockAndUpdate(pos.above(2), ButcheryHooks.hook().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH));
                     level.setBlockAndUpdate(pos.above(), state);
                 } else level.setBlockAndUpdate(pos, state);
-                if (level.getBlockEntity(s[1].equals("hanging") ? pos.above() : pos) instanceof com.otectus.alexsbutchery.block.entity.CarcassBlockEntity be)
+                if (level.getBlockEntity(s[1].equals("hanging") ? pos.above() : pos) instanceof CarcassBlockEntity be)
                     be.setMobData(marker);
             } catch (RuntimeException e) {
                 AlexsButchery.LOGGER.error("GROUNDREVIEW could not stage {}", String.join("/", SUBJECTS[i]), e);

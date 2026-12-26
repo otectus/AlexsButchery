@@ -90,7 +90,7 @@ final class HangingChecks {
         boolean threw = false;
         try {
             CarcassScene.renderHanging(subject, Direction.SOUTH, pose, type -> new Samples() {
-                @Override public VertexConsumer vertex(double x, double y, double z) { throw new IllegalStateException("hanging-test-interruption"); }
+                @Override public VertexConsumer addVertex(float x, float y, float z) { throw new IllegalStateException("hanging-test-interruption"); }
             }, 15728880);
         } catch (IllegalStateException e) { threw = e.getMessage().equals("hanging-test-interruption"); }
         checks.put("hanging_interruption_threw", threw);
@@ -188,15 +188,12 @@ final class HangingChecks {
 
     private static class Samples implements VertexConsumer {
         final List<Vector3f> points = new ArrayList<>();
-        public VertexConsumer vertex(double x, double y, double z) { points.add(new Vector3f((float) x, (float) y, (float) z)); return this; }
-        public VertexConsumer color(int r, int g, int b, int a) { return this; }
-        public VertexConsumer uv(float u, float v) { return this; }
-        public VertexConsumer overlayCoords(int u, int v) { return this; }
-        public VertexConsumer uv2(int u, int v) { return this; }
-        public VertexConsumer normal(float x, float y, float z) { return this; }
-        public void endVertex() {}
-        public void defaultColor(int r, int g, int b, int a) {}
-        public void unsetDefaultColor() {}
+        @Override public VertexConsumer addVertex(float x, float y, float z) { points.add(new Vector3f(x, y, z)); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
     private HangingChecks() {}
 }

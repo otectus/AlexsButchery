@@ -3,6 +3,7 @@ package com.otectus.alexsbutchery.smoketest;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.compat.CompatState;
 import com.otectus.alexsbutchery.compat.CompatView;
+import com.otectus.alexsbutchery.compat.RecipePolicy;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,20 +11,20 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * What the client shows about butchering yields, compared with what the server decided: the received view against the
- * integrated server's rules, JEI's Butchering recipes against the view, the creative tabs against the hidden items,
- * and the loaded optional mods against the run's flags.
+ * What the client shows about butchering yields, compared with what the server decided.
  */
 final class CompatClientChecks {
-    static final ResourceLocation FOOD_TAB = new ResourceLocation("butchery", "butchery_food");
+    static final ResourceLocation FOOD_TAB = ResourceLocation.fromNamespaceAndPath("butchery", "butchery_food");
 
     static void run(Minecraft mc, Map<String, Object> checks, String prefix) {
         CompatView view = CompatView.received();
@@ -36,15 +37,14 @@ final class CompatClientChecks {
                 checks.put(prefix + "view_digest", view.digest());
                 checks.put(prefix + "view_matches_server", view.digest().equals(state.view().digest()) && view.equals(state.view()));
                 checks.put(prefix + "policy", state.policy().describe());
-                // The recipe list JEI's other tabs read is the server's after the conflict policy and conversions.
                 if (mc.getConnection() != null) {
-                    java.util.Set<ResourceLocation> client = new java.util.HashSet<>();
+                    Set<ResourceLocation> client = new HashSet<>();
                     mc.getConnection().getRecipeManager().getRecipeIds().forEach(client::add);
-                    java.util.Set<ResourceLocation> serverIds = new java.util.HashSet<>();
+                    Set<ResourceLocation> serverIds = new HashSet<>();
                     server.getRecipeManager().getRecipeIds().forEach(serverIds::add);
                     checks.put(prefix + "client_recipes_match_server", client.equals(serverIds));
                     for (var outcome : state.recipes().outcomes()) {
-                        if (outcome.status() != com.otectus.alexsbutchery.compat.RecipePolicy.Status.RESOLVED) continue;
+                        if (outcome.status() != RecipePolicy.Status.RESOLVED) continue;
                         checks.put(prefix + "conflict_" + outcome.conflict() + "_owner", outcome.owner());
                         checks.put(prefix + "conflict_" + outcome.conflict() + "_losers_gone_on_client", outcome.removed().stream().noneMatch(client::contains));
                         checks.put(prefix + "conflict_" + outcome.conflict() + "_alternates_on_client", client.containsAll(outcome.alternates()));
@@ -63,12 +63,10 @@ final class CompatClientChecks {
             }
             checks.put(prefix + "creative_tabs_follow_view", creativeTabsFollow(mc, view));
         }
-        // Gradle runs name their optional mods; a real pack (tools/packtest) has no such flags to compare with.
         if (!System.getProperty("alexsbutchery.test.expectedMods", "").isEmpty())
             checks.put(prefix + "optional_mods_match_flags", modsMatch(checks, prefix));
     }
 
-    /** The first item of each output slot the view lists for a stage. */
     static List<String> outputs(CompatView view, String mob, String stage) {
         List<String> out = new ArrayList<>();
         CompatView.StageView s = view.stage(mob, stage);

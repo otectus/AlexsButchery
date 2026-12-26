@@ -15,7 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.client.ForgeHooksClient;
+import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -93,7 +93,7 @@ public abstract class CarcassItemCullingMixin {
     private static AABB alexsbutchery$envelope(CarcassVisualState visual, BakedModel model) {
         AABB local = CarcassPresentation.groundEnvelope(visual);
         PoseStack transform = new PoseStack();
-        ForgeHooksClient.handleCameraTransforms(transform, model, ItemDisplayContext.GROUND, false);
+        ClientHooks.handleCameraTransforms(transform, model, ItemDisplayContext.GROUND, false);
         // renderItem cancels ItemRenderer's -0.5 translation, then cancels ItemEntityRenderer's quarter-scale lift.
         transform.translate(0, -.25, 0);
         Matrix4f matrix = transform.last().pose();

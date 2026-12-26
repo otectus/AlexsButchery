@@ -1,17 +1,17 @@
 # Pack Author Guide
 
-Alex's Butchery uses `pack_format` **`15`** (Minecraft 1.20.1). All built-in compatibility profiles, loot tables, tags, recipes, and pose profiles ship inside the mod JAR and can be overridden or extended with standard data packs and resource packs.
+Alex's Butchery uses `pack_format` **`48`** (Minecraft 1.21.1, NeoForge) and `1.21.1` **singular** datapack directory names (`loot_table`, `recipe`, `advancement`, `tags/block`, `tags/item`, `tags/entity_type`). All built-in compatibility profiles, loot tables, tags, recipes, and pose profiles ship inside the mod JAR and can be overridden or extended with standard data packs and resource packs.
 
 ## What Applies When
 
 | Content | Path | Merge Behavior | Takes Effect |
 |---|---|---|---|
 | **Compat profiles / selections / disables** | `data/<namespace>/alexsbutchery/compat_profiles/<path>.json` | Same resource ID replaces; new IDs add | `/reload` (atomic: malformed reload keeps previous valid set) |
-| **Stage loot tables** | `data/alexsbutchery/loot_tables/carcass/<mob>/<stage>.json` | Replace | `/reload` |
-| **Native fallback tables** | `data/alexsbutchery/loot_tables/carcass_native/<mob>/<stage>/<group>.json` | Replace | `/reload` |
-| **Recipes & conversions** | `data/<namespace>/recipes/*.json` | Replace / add | `/reload` (restart for `compat.*` config changes) |
-| **Tags** | `data/<namespace>/tags/{blocks,items,entity_types}/*.json` | Tag merge (`"replace": true` clears) | `/reload` |
-| **Advancements** | `data/<namespace>/advancements/*.json` | Replace / add | `/reload` |
+| **Stage loot tables** | `data/alexsbutchery/loot_table/carcass/<mob>/<stage>.json` | Replace | `/reload` |
+| **Native fallback tables** | `data/alexsbutchery/loot_table/carcass_native/<mob>/<stage>/<group>.json` | Replace | `/reload` |
+| **Recipes & conversions** | `data/<namespace>/recipe/*.json` | Replace / add | `/reload` (restart for `compat.*` config changes) |
+| **Tags** | `data/<namespace>/tags/{block,item,entity_type}/*.json` | Tag merge (`"replace": true` clears) | `/reload` |
+| **Advancements** | `data/<namespace>/advancement/*.json` | Replace / add | `/reload` |
 | **Pose & item presentation profiles** | `assets/alexsbutchery/pose_profiles/<mob>.json` *(resource pack)* | Replace | `F3+T` (visual only; server selection bounds stay bundled) |
 
 ---
@@ -99,7 +99,7 @@ All five examples below correspond to the tested reference packs in `docs/compat
 ```json
 {
   "pack": {
-    "pack_format": 15,
+    "pack_format": 48,
     "description": "Alex's Butchery custom compatibility pack"
   }
 }
@@ -167,7 +167,7 @@ File: `data/examplepack/alexsbutchery/compat_profiles/examplefood/komodo_dragon.
 
 ### Example 5: Plain Stage Loot Table Override (No `compat_yield`)
 
-File: `data/alexsbutchery/loot_tables/carcass/crocodile/cut_1.json`
+File: `data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json`
 
 ```json
 {
@@ -223,7 +223,7 @@ Shaped recipe serializer that copies `MobData` from the head ingredient onto the
     "a": {"item": "alexsbutchery:tiger_pelt"},
     "b": {"item": "alexsbutchery:tiger_head"}
   },
-  "result": {"item": "alexsbutchery:tiger_rug"},
+  "result": {"id": "alexsbutchery:tiger_rug", "count": 1},
   "show_notification": true
 }
 ```
@@ -251,7 +251,7 @@ All condition fields (`action`, `mob`, `floor`) are optional. Valid `action` val
 {
   "parent": "butchery:butcher",
   "display": {
-    "icon": {"item": "alexsbutchery:void_worm_carcass"},
+    "icon": {"id": "alexsbutchery:void_worm_carcass"},
     "title": "Deep Void Butcher",
     "description": "Finish cutting a Void Worm carcass",
     "frame": "challenge"
@@ -308,10 +308,8 @@ Add a `presentation` block inside a pose profile to tune item display or Carry O
 
 ## 6. World Upgrades & Removal
 
-- **Upgrading from `0.1.x` / `0.2.0`–`0.2.2` → `0.2.3`**:
-  - Existing placed carcasses, skeletons, rugs, and ongoing bleed/acid timers load cleanly and resume progress.
-  - Existing `0.2.2` Bone Serpent wall mounts automatically align flush against the `15/16` wooden plaque across all four horizontal facings without replacing blocks.
-  - Pre-`0.2.1` severed heads without `MobData` craft and mount using default textures without errors.
-  - Pre-`0.2.1` wall trophies keep their location unless an adjacent block behind them changes.
-  - Pre-addon stacks of bear, froststalker, tusklin, seal, whale, bunfungus meat, and turtle shells can be crafted 1:1 into Alex's Mobs Delight / Alex's Delight items.
-- **Removing Alex's Butchery**: Removing the mod from an existing world removes all `alexsbutchery:*` blocks, items, and block entities from saves (standard Forge behavior). Back up worlds first and remove any `alexsbutchery` datapack profiles or custom recipes referencing `alexsbutchery:*` items before loading without the mod.
+- **NeoForge `1.21.1` Release Baseline (`0.2.3`)**:
+  - `0.2.3` is the initial standalone NeoForge `1.21.1` release, aligned in version, content, and geometry revision (`6`, exported from Raguto's `alexsmobs 1.22.17` + `citadel 2.7.5`) with the Forge `1.20.1` `0.2.3` release.
+  - Item appearance and portable progress are stored in `minecraft:block_entity_data` (`DataComponents.BLOCK_ENTITY_DATA`), with fallback decoding for `minecraft:custom_data` `BlockEntityTag` payloads created by commands or datapacks.
+  - Plain stacks of bear, froststalker, tusklin, seal, whale, bunfungus meat, and turtle shells can be crafted 1:1 into active cooking-addon items.
+- **Removing Alex's Butchery**: Removing the mod from an existing world removes all `alexsbutchery:*` blocks, items, and block entities from saves (standard NeoForge behavior). Back up worlds first and remove any `alexsbutchery` datapack profiles or custom recipes referencing `alexsbutchery:*` items before loading without the mod.

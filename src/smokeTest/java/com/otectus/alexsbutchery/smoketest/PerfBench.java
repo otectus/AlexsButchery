@@ -10,6 +10,7 @@ import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -29,7 +30,7 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
@@ -37,10 +38,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.lang.management.ManagementFactory;
 import java.lang.ref.WeakReference;
@@ -65,7 +69,7 @@ import java.util.function.Supplier;
  * picker, vanilla's shape lookup, clip and outline traversal in place, and writes {@code perf-<label>.json}.
  * Presentation cases require this release; their legacy item measurement reconstructs the captured pre-fix transforms.
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class PerfBench {
     static final boolean ENABLED = Boolean.getBoolean("alexsbutchery.smoketest.perfBench");
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
@@ -131,8 +135,8 @@ public final class PerfBench {
                         Consumer<Minecraft> perTick) {}
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
-        if (!ENABLED || OUTPUT == null || finished || event.phase != TickEvent.Phase.END) return;
+    public static void onTick(ClientTickEvent.Post event) {
+        if (!ENABLED || OUTPUT == null || finished) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             if (mc.player == null || mc.level == null) {
@@ -204,8 +208,8 @@ public final class PerfBench {
     }
 
     @SubscribeEvent
-    public static void onFrame(TickEvent.RenderTickEvent event) {
-        if (!ENABLED || event.phase != TickEvent.Phase.END || current == null) return;
+    public static void onFrame(RenderFrameEvent.Post event) {
+        if (!ENABLED || current == null) return;
         long now = System.nanoTime();
         if (sampling && lastFrame != 0) frameNanos.add(now - lastFrame);
         lastFrame = now;
@@ -227,7 +231,8 @@ public final class PerfBench {
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
                 WorldDataConfiguration.DEFAULT);
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(20261010L, false, false),
-                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                mc.screen);
     }
 
     private static void begin(Minecraft mc) {
@@ -250,7 +255,7 @@ public final class PerfBench {
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
         });
         results.put("label", LABEL);
-        results.put("mod_version", net.minecraftforge.fml.ModList.get().getModContainerById(AlexsButchery.MOD_ID)
+        results.put("mod_version", ModList.get().getModContainerById(AlexsButchery.MOD_ID)
                 .map(c -> c.getModInfo().getVersion().toString()).orElse("?"));
         results.put("settings", Map.of("warmup_s", WARMUP_S, "sample_s", SAMPLE_S, "samples", SAMPLES,
                 "window", mc.getWindow().getWidth() + "x" + mc.getWindow().getHeight(), "render_distance", 8, "vsync", false,
@@ -560,7 +565,7 @@ public final class PerfBench {
             var entry = ModBlocks.of(def);
             for (var holder : new Object[]{entry.carcass(), entry.drained(), entry.skeleton()}) {
                 if (holder == null) continue;
-                var block = (AbstractCarcassBlock) ((net.minecraftforge.registries.RegistryObject<?>) holder).get();
+                var block = (AbstractCarcassBlock) ((DeferredHolder<?, ?>) holder).get();
                 for (int stage : block.stateProperty().getPossibleValues()) {
                     var state = block.defaultBlockState().setValue(block.stateProperty(), stage);
                     if (!block.hanging(state)) states.add(state);
@@ -766,7 +771,7 @@ public final class PerfBench {
         Map<String, Object> out = new LinkedHashMap<>();
         ClientLevel level = mc.level;
         Vec3 eye = mc.player.getEyePosition(1F);
-        Vec3 end = eye.add(mc.player.getViewVector(1F).scale(mc.player.getBlockReach()));
+        Vec3 end = eye.add(mc.player.getViewVector(1F).scale(mc.player.blockInteractionRange()));
         long[] alloc = new long[1];
         out.put("pick_us", time(400, () -> CarcassTargeting.pick(level, eye, end, mc.player), alloc));
         out.put("pick_alloc_bytes", alloc[0]);
@@ -919,9 +924,9 @@ public final class PerfBench {
             String folder = mc.getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
                     .toAbsolutePath().normalize().getFileName().toString();
             mc.level.disconnect();
-            mc.clearLevel(new net.minecraft.client.gui.screens.GenericDirtMessageScreen(net.minecraft.network.chat.Component.literal("perf")));
+            mc.disconnect(new GenericMessageScreen(net.minecraft.network.chat.Component.literal("perf")));
             results.put("world_name", world);
-            mc.createWorldOpenFlows().loadLevel(new TitleScreen(), folder);
+            mc.createWorldOpenFlows().openWorld(folder, () -> mc.setScreen(new TitleScreen()));
             worldTicks = 0;
             // Runs once the reopened world has ticked again; the plan simply continues after it.
             reopened = () -> {

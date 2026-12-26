@@ -9,10 +9,10 @@ import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.mcreator.butchery.configuration.ButcheryconfigConfiguration;
-import net.mcreator.butchery.init.ButcheryModEnchantments;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
@@ -24,18 +24,20 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -49,28 +51,23 @@ import static com.otectus.alexsbutchery.test.TestSupport.count;
 
 /**
  * Which weapons turn an Alex's Mobs kill into a carcass, against Butchery's real loaded config and real tagged items.
- * Every case sets Butchery's options, kills and counts synchronously, and restores the options before returning, so
- * no other test ever runs under them. Where Butchery itself butchers the creature (a vanilla cow), the same weapon and
- * options are checked against Butchery's own carcass drop as the reference.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class KnifeKillTests {
     private static final String BATCH = "knives";
-    private static final ResourceLocation COW_CARCASS = new ResourceLocation("butchery", "cow_carcass");
-    private static final ResourceLocation KANGAROO_MEAT = new ResourceLocation("alexsmobs", "kangaroo_meat");
+    private static final ResourceLocation COW_CARCASS = ResourceLocation.fromNamespaceAndPath("butchery", "cow_carcass");
+    private static final ResourceLocation KANGAROO_MEAT = ResourceLocation.fromNamespaceAndPath("alexsmobs", "kangaroo_meat");
     /** gameTest data: a third-party knife, and a Butchery cleaver that is also tagged as a knife. */
     private static final Item THIRD_PARTY_KNIFE = Items.GOLDEN_SWORD;
     private static final Item KNIFE_TAGGED_CLEAVER = Items.GOLDEN_AXE;
 
-    /** The run says whether Farmer's Delight is loaded; a mismatch fails instead of silently skipping its tests. */
     @GameTest(template = "empty")
     public static void farmersDelightPresenceMatchesRun(GameTestHelper h) {
         boolean expected = Boolean.getBoolean("alexsbutchery.gametest.farmersDelight");
         boolean loaded = ModList.get().isLoaded("farmersdelight");
         h.assertTrue(loaded == expected, "Farmer's Delight loaded=" + loaded + " but this run expects " + expected);
         if (!loaded) {
-            // Butchery names the five knives without required:false, so the tag does not load without the mod.
             h.assertTrue(BuiltInRegistries.ITEM.getTag(ButcheryHooks.FARMERS_DELIGHT_KNIVES).map(tag -> tag.size() == 0).orElse(true),
                     "no item is a Farmer's Delight knife without Farmer's Delight");
             h.assertTrue(!ButcheryHooks.allowsCarcassKill(new ItemStack(THIRD_PARTY_KNIFE)), "an untagged sword never butchers");
@@ -98,11 +95,9 @@ public final class KnifeKillTests {
         return new TestFunction(BATCH, "knifekilltests." + name, AlexsButchery.MOD_ID + ":empty", 100, 0, true, body);
     }
 
-    // --- cases --------------------------------------------------------------------------------------------------
-
     private static void knifeFollowsOption(GameTestHelper h) {
         ItemStack knife = fdKnife("iron_knife");
-        h.assertTrue(knife.is(ButcheryHooks.FARMERS_DELIGHT_KNIVES) && knife.is(ButcheryHooks.FORGE_CLEAVER),
+        h.assertTrue(knife.is(ButcheryHooks.FARMERS_DELIGHT_KNIVES) && (knife.is(ButcheryHooks.FORGE_CLEAVER) || knife.is(ButcheryHooks.C_CLEAVER)),
                 "Butchery tags Farmer's Delight's knife as a knife and as a cleaver");
         boolean hasOption = fdOption() != null;
         withOptions(true, false, () -> {
@@ -122,7 +117,7 @@ public final class KnifeKillTests {
 
     private static void butchersTouch(GameTestHelper h) {
         ItemStack knife = fdKnife("iron_knife");
-        knife.enchant(ButcheryModEnchantments.BUTCHERSTOUCH.get(), 1);
+        TestSupport.enchant(h, knife, ButcheryHooks.BUTCHERS_TOUCH, 1);
         withOptions(true, false, () -> {
             expect(h, "Butcher's Touch knife, option off", knife, true);
             h.assertTrue(cowCarcasses(h, knife, KnifeKillTests::melee) == 1, "Butchery's own cow agrees");
@@ -168,7 +163,6 @@ public final class KnifeKillTests {
         h.succeed();
     }
 
-    /** Butchery reads the shooter's main hand when the mob dies, so does this mod; both options are checked. */
     private static void arrowKill(GameTestHelper h) {
         boolean hasOption = fdOption() != null;
         for (Boolean fd : new Boolean[]{false, true}) withOptions(true, fd, () -> {
@@ -183,7 +177,7 @@ public final class KnifeKillTests {
 
     private static void refusedKnifeChangesNothing(GameTestHelper h) {
         if (fdOption() == null) {
-            h.succeed(); // Butchery 5.2: the knife always butchers, nothing is ever refused.
+            h.succeed();
             return;
         }
         withOptions(true, false, () -> {
@@ -195,7 +189,7 @@ public final class KnifeKillTests {
             h.assertTrue(count(h, carcass("kangaroo")) == 0, "no carcass");
             h.assertTrue(count(h, KANGAROO_MEAT) >= 1, "Alex's Mobs' own meat is left in place");
             h.assertTrue(!done(h, player, AlexsButchery.id("wild_game")), "no Wild Game for a refused kill");
-            h.assertTrue(!done(h, player, new ResourceLocation("butchery", "firstcarcass")), "no The Chosen One either");
+            h.assertTrue(!done(h, player, ResourceLocation.fromNamespaceAndPath("butchery", "firstcarcass")), "no The Chosen One either");
             clearItems(h);
         });
         h.succeed();
@@ -216,8 +210,8 @@ public final class KnifeKillTests {
                     h.getLevel().removeBlock(h.absolutePos(pos), false);
                 }
             h.assertTrue(blocks == (fd || !hasOption ? 1 : 0), "elephant carcass blocks with option " + fd + ": " + blocks);
-            h.assertTrue(h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.FallingBlockEntity.class,
-                    new net.minecraft.world.phys.AABB(h.absolutePos(BlockPos.ZERO)).inflate(6)).isEmpty(), "no falling carcass entity");
+            h.assertTrue(h.getLevel().getEntitiesOfClass(FallingBlockEntity.class,
+                    new AABB(h.absolutePos(BlockPos.ZERO)).inflate(6)).isEmpty(), "no falling carcass entity");
             clearItems(h);
         });
         h.succeed();
@@ -227,19 +221,16 @@ public final class KnifeKillTests {
         withOptions(true, true, () -> {
             var player = TestSupport.player(h);
             player.setItemInHand(InteractionHand.MAIN_HAND, fdKnife("iron_knife"));
-            // Baby.
             LivingEntity baby = (LivingEntity) h.spawn(alexsMob("kangaroo"), ORIGIN);
             ((AgeableMob) baby).setAge(-24_000);
             melee(h, baby, player);
             h.assertTrue(count(h, carcass("kangaroo")) == 0, "babies never drop carcasses");
-            // Disabled mob.
             var disabled = ServerConfig.DISABLED_MOBS.get();
             try {
                 ServerConfig.DISABLED_MOBS.set(List.of("kangaroo"));
                 melee(h, (LivingEntity) h.spawn(alexsMob("kangaroo"), ORIGIN), player);
             } finally { ServerConfig.DISABLED_MOBS.set(disabled); }
             h.assertTrue(count(h, carcass("kangaroo")) == 0, "disabled mobs never drop carcasses");
-            // Tamed, with tamed butchery off.
             boolean tamed = ServerConfig.BUTCHER_TAMED_MOBS.get();
             try {
                 ServerConfig.BUTCHER_TAMED_MOBS.set(false);
@@ -248,7 +239,6 @@ public final class KnifeKillTests {
                 melee(h, pet, player);
             } finally { ServerConfig.BUTCHER_TAMED_MOBS.set(tamed); }
             h.assertTrue(count(h, carcass("kangaroo")) == 0, "tamed mobs keep their drops when that option is off");
-            // The boss tool gate: a knife is never Butchery's boss tool.
             var worm = (LivingEntity) h.spawn(alexsMob("void_worm"), ORIGIN.above(2));
             melee(h, worm, player);
             h.assertTrue(!worm.isAlive(), "the Void Worm died");
@@ -256,7 +246,6 @@ public final class KnifeKillTests {
             for (BlockPos pos : BlockPos.betweenClosed(BlockPos.ZERO, new BlockPos(4, 4, 4)))
                 placed |= h.getBlockState(pos).is(ModBlocks.of(MobDefs.byId("void_worm")).carcass().get());
             h.assertTrue(!placed, "the Void Worm needs the boss tool");
-            // A creature the official addon owns, with deference on.
             boolean deferred = ServerConfig.DEFER_TO_OFFICIAL_ADDON.get();
             Boolean official = officialAddonDetection();
             var emu = (LivingEntity) h.spawn(alexsMob("emu"), ORIGIN);
@@ -275,8 +264,6 @@ public final class KnifeKillTests {
         h.succeed();
     }
 
-    // --- helpers ------------------------------------------------------------------------------------------------
-
     private interface Kill { void kill(GameTestHelper h, LivingEntity victim, Player killer); }
 
     private static void melee(GameTestHelper h, LivingEntity victim, Player killer) {
@@ -284,7 +271,7 @@ public final class KnifeKillTests {
     }
 
     private static void arrow(GameTestHelper h, LivingEntity victim, Player killer) {
-        Arrow arrow = new Arrow(h.getLevel(), killer);
+        Arrow arrow = new Arrow(h.getLevel(), killer, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
         DamageSource source = h.getLevel().damageSources().arrow(arrow, killer);
         victim.hurt(source, 10_000F);
     }
@@ -293,7 +280,6 @@ public final class KnifeKillTests {
         expect(h, label, weapon, carcass, KnifeKillTests::melee);
     }
 
-    /** Kills a kangaroo holding {@code weapon} and checks for exactly one carcass, or none and its own meat. */
     private static void expect(GameTestHelper h, String label, ItemStack weapon, boolean carcass, Kill kill) {
         var player = TestSupport.player(h);
         player.setItemInHand(InteractionHand.MAIN_HAND, weapon.copy());
@@ -306,12 +292,11 @@ public final class KnifeKillTests {
         kill.kill(h, kangaroo, player);
         long found = count(h, carcass("kangaroo"));
         if (found == 0 && count(h, KANGAROO_MEAT) == 0)
-            throw new net.minecraft.gametest.framework.GameTestAssertException("a refused kill must keep Alex's Mobs' meat");
+            throw new GameTestAssertException("a refused kill must keep Alex's Mobs' meat");
         clearItems(h);
         return found;
     }
 
-    /** Butchery's own carcass drop for a vanilla cow killed the same way: the reference behaviour. */
     private static long cowCarcasses(GameTestHelper h, ItemStack weapon, Kill kill) {
         var player = TestSupport.player(h);
         player.setItemInHand(InteractionHand.MAIN_HAND, weapon.copy());
@@ -327,17 +312,16 @@ public final class KnifeKillTests {
     }
 
     private static ItemStack fdKnife(String path) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("farmersdelight", path));
-        if (item == null || item == Items.AIR) throw new IllegalStateException("Farmer's Delight item missing: " + path);
+        Item item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath("farmersdelight", path)).orElse(Items.AIR);
+        if (item == Items.AIR) throw new IllegalStateException("Farmer's Delight item missing: " + path);
         return new ItemStack(item);
     }
 
-    /** Butchery 5.3's knife option, or null on a Butchery without it (5.2). */
     @Nullable
     @SuppressWarnings("unchecked")
-    private static ForgeConfigSpec.ConfigValue<Boolean> fdOption() {
+    private static ModConfigSpec.ConfigValue<Boolean> fdOption() {
         try {
-            return (ForgeConfigSpec.ConfigValue<Boolean>) ButcheryconfigConfiguration.class.getField("FD_CARCASS_DROP").get(null);
+            return (ModConfigSpec.ConfigValue<Boolean>) ButcheryconfigConfiguration.class.getField("FD_CARCASS_DROP").get(null);
         } catch (NoSuchFieldException e) {
             return null;
         } catch (IllegalAccessException e) {
@@ -345,7 +329,6 @@ public final class KnifeKillTests {
         }
     }
 
-    /** Runs {@code body} with Butchery's cleaver-only and knife options set, then puts back what was there. */
     private static void withOptions(boolean cleaverOnly, @Nullable Boolean fdKnives, Runnable body) {
         var specific = ButcheryconfigConfiguration.SPECIFIC_TOOLS;
         var fd = fdOption();
@@ -361,7 +344,6 @@ public final class KnifeKillTests {
         }
     }
 
-    /** The official addon detection the guard caches (null until first asked). */
     @Nullable
     private static Boolean officialAddonDetection() {
         try {
@@ -379,21 +361,21 @@ public final class KnifeKillTests {
         }
     }
 
-    private static java.lang.reflect.Field officialAddonField() throws NoSuchFieldException {
+    private static Field officialAddonField() throws NoSuchFieldException {
         var field = OfficialAddonGuard.class.getDeclaredField("loaded");
         field.setAccessible(true);
         return field;
     }
 
     private static void grantButcher(GameTestHelper h, ServerPlayer player) {
-        var advancement = h.getLevel().getServer().getAdvancements().getAdvancement(new ResourceLocation("butchery", "butcher"));
+        var advancement = h.getLevel().getServer().getAdvancements().get(ResourceLocation.fromNamespaceAndPath("butchery", "butcher"));
         if (advancement == null) throw new IllegalStateException("No butchery:butcher advancement");
         var progress = player.getAdvancements().getOrStartProgress(advancement);
         for (String criterion : progress.getRemainingCriteria()) player.getAdvancements().award(advancement, criterion);
     }
 
     private static boolean done(GameTestHelper h, ServerPlayer player, ResourceLocation id) {
-        var advancement = h.getLevel().getServer().getAdvancements().getAdvancement(id);
+        var advancement = h.getLevel().getServer().getAdvancements().get(id);
         if (advancement == null) throw new IllegalStateException("No advancement " + id);
         return player.getAdvancements().getOrStartProgress(advancement).isDone();
     }

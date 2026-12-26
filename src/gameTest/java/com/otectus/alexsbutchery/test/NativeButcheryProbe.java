@@ -5,6 +5,8 @@ import com.otectus.alexsbutchery.AlexsButchery;
 import net.mcreator.butchery.configuration.ButcheryconfigConfiguration;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
@@ -14,44 +16,47 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
- * A development probe, not a regression test: registered only with {@code -PnativeProbe}. It drives every native
- * Butchery carcass and corpse block, in every {@code blockstate}, with each butchering tool through the real server use
- * path ({@code ServerPlayerGameMode#useItemOn}: Forge's right-click event with Butchery's own handlers, the block, the
- * item) and records what Butchery did: the block and state left behind, persistent flags, drops, tool wear. A second pass
- * repeats the hanging cleaver click with Instant Bleeding on, to see what bleeding turns each carcass into, and blocks
- * without a {@code blockstate} are walked step by step. The output, {@code run-gametest/native-butchery-probe-<version>.json},
- * is the evidence behind {@code data/alexsbutchery/native_butchery.json}; {@code NativeButcheryTests} then checks that
- * table against the same handlers on every run.
+ * A development probe, not a regression test: registered only with {@code -PnativeProbe}.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 public final class NativeButcheryProbe {
@@ -71,26 +76,21 @@ public final class NativeButcheryProbe {
                         NativeButcheryProbe::taxidermyHopper));
     }
 
-    /**
-     * An observation of Butchery's own station, not a check of this mod: a hopper under a taxidermy table holding one
-     * wheat, a cow head and an empty mount. Records how many mounts the hopper pulled and what input is left, in
-     * {@code native-taxidermy-hopper-<version>.json}.
-     */
     private static void taxidermyHopper(GameTestHelper h) {
         BlockPos table = new BlockPos(2, 2, 2);
         h.setBlock(table.below(), Blocks.HOPPER.defaultBlockState());
         h.setBlock(table, TestSupport.butcheryBlock("taxidermy_table").defaultBlockState());
-        var handler = (net.minecraftforge.items.IItemHandlerModifiable) h.getBlockEntity(table)
-                .getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER).orElseThrow(IllegalStateException::new);
-        handler.setStackInSlot(0, new ItemStack(net.minecraft.world.item.Items.WHEAT));
+        var handler = (IItemHandlerModifiable) h.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, h.absolutePos(table), null);
+        if (handler == null) throw new IllegalStateException("taxidermy_table has no item handler");
+        handler.setStackInSlot(0, new ItemStack(Items.WHEAT));
         handler.setStackInSlot(1, TestSupport.butcheryItem("cow_head"));
         handler.setStackInSlot(2, TestSupport.butcheryItem("empty_head_mount"));
         h.runAfterDelay(60, () -> {
-            var hopper = (net.minecraft.world.level.block.entity.HopperBlockEntity) h.getBlockEntity(table.below());
+            var hopper = (HopperBlockEntity) h.getBlockEntity(table.below());
             Map<String, Integer> pulled = new TreeMap<>();
             for (int i = 0; i < hopper.getContainerSize(); i++) {
                 ItemStack s = hopper.getItem(i);
-                if (!s.isEmpty()) pulled.merge(String.valueOf(ForgeRegistries.ITEMS.getKey(s.getItem())), s.getCount(), Integer::sum);
+                if (!s.isEmpty()) pulled.merge(String.valueOf(BuiltInRegistries.ITEM.getKey(s.getItem())), s.getCount(), Integer::sum);
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("butchery", ModList.get().getModContainerById("butchery").map(c -> c.getModInfo().getVersion().toString()).orElse("?"));
@@ -99,8 +99,8 @@ public final class NativeButcheryProbe {
             for (int i = 0; i < 4; i++) left.add(String.valueOf(handler.getStackInSlot(i)));
             out.put("table_slots", left);
             try {
-                Files.writeString(Path.of("native-taxidermy-hopper-" + out.get("butchery") + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(out),
-                        StandardCharsets.UTF_8);
+                Files.writeString(Path.of("native-taxidermy-hopper-" + out.get("butchery") + ".json"),
+                        new GsonBuilder().setPrettyPrinting().create().toJson(out), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
@@ -109,13 +109,6 @@ public final class NativeButcheryProbe {
         });
     }
 
-    // ---- Butchery's skin rack: which item hangs as which state, and what salt, a wet sponge or rag and a hand do --------
-
-    /**
-     * Every Butchery item (and vanilla leather and rabbit hide) clicked onto an empty rack, and salt, a wet sponge, a wet
-     * rag and an empty hand clicked on every rack state, each at a fresh position so no queued curing reaches another
-     * click. Writes {@code native-skin-rack-<version>.json}.
-     */
     private static void rack(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         ServerPlayer player = TestSupport.advancementPlayer(h);
@@ -123,19 +116,21 @@ public final class NativeButcheryProbe {
         IntegerProperty property = stateProperty(rack);
         BlockPos base = h.absolutePos(BlockPos.ZERO).offset(-40, 60, -40);
         int[] slot = {0};
-        java.util.function.Supplier<BlockPos> next = () -> {
+        Supplier<BlockPos> next = () -> {
             int i = slot[0]++;
             return base.offset((i % 40) * 3, 0, (i / 40) * 3);
         };
         Map<String, Object> hung = new TreeMap<>();
         List<ItemStack> candidates = new ArrayList<>();
-        for (var e : ForgeRegistries.ITEMS.getEntries()) if (e.getKey().location().getNamespace().equals("butchery")) candidates.add(new ItemStack(e.getValue()));
-        candidates.add(new ItemStack(net.minecraft.world.item.Items.LEATHER));
-        candidates.add(new ItemStack(net.minecraft.world.item.Items.RABBIT_HIDE));
+        for (var e : BuiltInRegistries.ITEM.entrySet()) {
+            if (e.getKey().location().getNamespace().equals("butchery")) candidates.add(new ItemStack(e.getValue()));
+        }
+        candidates.add(new ItemStack(Items.LEATHER));
+        candidates.add(new ItemStack(Items.RABBIT_HIDE));
         for (ItemStack item : candidates) {
             BlockPos at = next.get();
             level.setBlock(at, rack.defaultBlockState(), 3);
-            String id = String.valueOf(ForgeRegistries.ITEMS.getKey(item.getItem()));
+            String id = String.valueOf(BuiltInRegistries.ITEM.getKey(item.getItem()));
             Map<String, Object> result = rackClick(level, player, at, item, false);
             if (!Integer.valueOf(0).equals(result.get("state"))) hung.put(id, result);
         }
@@ -147,8 +142,16 @@ public final class NativeButcheryProbe {
                 level.setBlock(at, rack.defaultBlockState().setValue(property, state), 3);
                 ItemStack held = switch (action) {
                     case "salt" -> TestSupport.butcheryItem("salt");
-                    case "sponge" -> { ItemStack s = TestSupport.butcheryItem("sponge"); s.getOrCreateTag().putDouble("spongeWetness", 2); yield s; }
-                    case "rag" -> { ItemStack s = TestSupport.butcheryItem("rag"); s.getOrCreateTag().putDouble("ragWetness", 2); yield s; }
+                    case "sponge" -> {
+                        ItemStack s = TestSupport.butcheryItem("sponge");
+                        TestSupport.setCustomTag(s, t -> t.putDouble("spongeWetness", 2));
+                        yield s;
+                    }
+                    case "rag" -> {
+                        ItemStack s = TestSupport.butcheryItem("rag");
+                        TestSupport.setCustomTag(s, t -> t.putDouble("ragWetness", 2));
+                        yield s;
+                    }
                     default -> ItemStack.EMPTY;
                 };
                 byAction.put(action, rackClick(level, player, at, held, action.equals("shift_hand")));
@@ -161,7 +164,8 @@ public final class NativeButcheryProbe {
         out.put("hung", hung);
         out.put("actions", actions);
         try {
-            Files.writeString(Path.of("native-skin-rack-" + version + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(out), StandardCharsets.UTF_8);
+            Files.writeString(Path.of("native-skin-rack-" + version + ".json"),
+                    new GsonBuilder().setPrettyPrinting().create().toJson(out), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -191,22 +195,16 @@ public final class NativeButcheryProbe {
         out.put("flags", flags(level, at));
         Map<String, Integer> drops = new TreeMap<>();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(1))) {
-            drops.merge(String.valueOf(ForgeRegistries.ITEMS.getKey(item.getItem().getItem())), item.getItem().getCount(), Integer::sum);
+            drops.merge(String.valueOf(BuiltInRegistries.ITEM.getKey(item.getItem().getItem())), item.getItem().getCount(), Integer::sum);
         }
         out.put("drops", drops);
         out.put("used", count > 0 && held.getCount() != count);
-        if (held.hasTag()) out.put("held_tag", held.getTag().toString());
+        CompoundTag custom = TestSupport.customTag(held);
+        if (!custom.isEmpty()) out.put("held_tag", custom.toString());
         clearItems(level, at);
         return out;
     }
 
-    // ---- the walk: every reachable (block, state, persistent flags), with ticks between clicks ---------------------
-
-    /**
-     * Butchery queues some of its work for later ({@code ButcheryMod.queueServerWork}: a cat is swapped for the skinned
-     * cat one tick after skinning, the wither crumbles 20 ticks after its cut), so a lane rests {@value #COOLDOWN} ticks
-     * between jobs, and a job that leaves something other than a Butchery block (or nothing) is run once more.
-     */
     private static final int LANES = 7, SPACING = 9, WAIT = 3, MAX_DEPTH = 9, COOLDOWN = 40;
 
     private record Job(Block block, int start, Map<String, Double> placed, List<String> path, boolean retry) {
@@ -215,11 +213,6 @@ public final class NativeButcheryProbe {
         Job then(List<String> next) { return new Job(block, start, placed, next); }
     }
 
-    /**
-     * Flags Butchery's own placement writes that placing the block does not: a sniffer item used on a hook puts the
-     * same block under it at butcherStage 1 (fresh, SniffercarcassplacedProcedure) or 5 (drained,
-     * DrainedsniffercarcassplacedProcedure), and only that hung fresh sniffer bleeds. The walk starts there as well.
-     */
     static final Map<String, List<Map<String, Double>>> HOOK_PLACED = Map.of(
             "butchery:sniffer_carcass_block", List.of(Map.of("butcherStage", 1.0)),
             "butchery:drained_sniffer_carcass_block", List.of(Map.of("butcherStage", 5.0)));
@@ -233,13 +226,6 @@ public final class NativeButcheryProbe {
         final List<Map<String, Object>> clicks = new ArrayList<>();
     }
 
-    /**
-     * Breadth-first from every state of every native carcass, as placed and as Butchery hangs it ({@link #HOOK_PLACED}):
-     * each job places the start state with those flags, replays a tool sequence with {@value #WAIT} ticks after each
-     * click (Butchery converts cats one tick later), and records the (block, state, flags) it ends in. Each new node is
-     * expanded with every tool. Instant Bleeding is on, so bleeding converts on the click and no timed work outlives its
-     * job. Lanes sit high above the test structures, each under a hook.
-     */
     private static void walk(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         ServerPlayer player = TestSupport.advancementPlayer(h);
@@ -252,7 +238,7 @@ public final class NativeButcheryProbe {
             lane.pos = base.offset(x * SPACING, 0, z * SPACING);
             lanes.add(lane);
         }
-        java.util.ArrayDeque<Job> queue = new java.util.ArrayDeque<>();
+        ArrayDeque<Job> queue = new ArrayDeque<>();
         for (Block block : candidates()) {
             String id = key(block);
             if (id.contains("playercorpse")) continue;
@@ -267,8 +253,8 @@ public final class NativeButcheryProbe {
         }
         Map<String, Object> nodes = new TreeMap<>();
         Map<String, Map<String, Object>> edges = new TreeMap<>();
-        Map<String, String> nodeOfPath = new java.util.HashMap<>();
-        java.util.Set<String> expanded = new java.util.HashSet<>();
+        Map<String, String> nodeOfPath = new HashMap<>();
+        Set<String> expanded = new HashSet<>();
         int[] done = {0};
         int[] retried = {0};
         h.onEachTick(() -> {
@@ -306,12 +292,10 @@ public final class NativeButcheryProbe {
                     lane.wait = WAIT;
                     continue;
                 }
-                // Observe.
                 BlockState now = level.getBlockState(lane.pos);
                 String node;
-                ResourceLocation nowId = ForgeRegistries.BLOCKS.getKey(now.getBlock());
-                if (!now.isAir() && (nowId == null || !nowId.getNamespace().equals("butchery")) && !job.retry()) {
-                    // Not something Butchery's handler leaves: run the job again later instead of recording it.
+                ResourceLocation nowId = BuiltInRegistries.BLOCK.getKey(now.getBlock());
+                if (!now.isAir() && !nowId.getNamespace().equals("butchery") && !job.retry()) {
                     queue.add(new Job(job.block(), job.start(), job.placed(), job.path(), true));
                     reset(level, lane.pos);
                     lane.job = null;
@@ -357,8 +341,8 @@ public final class NativeButcheryProbe {
                 out.put("nodes", nodes);
                 out.put("edges", edges);
                 try {
-                    Files.writeString(Path.of("native-butchery-walk-" + version + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(out),
-                            StandardCharsets.UTF_8);
+                    Files.writeString(Path.of("native-butchery-walk-" + version + ".json"),
+                            new GsonBuilder().setPrettyPrinting().create().toJson(out), StandardCharsets.UTF_8);
                 } catch (IOException e) {
                     throw new IllegalStateException(e);
                 }
@@ -377,25 +361,20 @@ public final class NativeButcheryProbe {
         };
     }
 
-    /** Butchery's carcass tags: whatever their ids say, their members are native carcasses. */
     static final List<String> CARCASS_TAGS = List.of("carcass", "small_carcass", "drained_carcass", "carcass_no_states", "cat_carcass",
             "drained_cat_carcass", "corpses");
 
-    /**
-     * Native blocks a player butchers: carcasses and corpses by id or by Butchery's carcass tags (the drained villager is
-     * neither by name), not the skeletons acid leaves or heads.
-     */
     static List<Block> candidates() {
-        java.util.Set<Block> out = new java.util.LinkedHashSet<>();
-        for (var e : ForgeRegistries.BLOCKS.getEntries()) {
+        Set<Block> out = new LinkedHashSet<>();
+        for (var e : BuiltInRegistries.BLOCK.entrySet()) {
             ResourceLocation id = e.getKey().location();
             if (!id.getNamespace().equals("butchery")) continue;
             String path = id.getPath();
             if ((path.contains("carcass") || path.contains("corpse")) && !path.endsWith("_skeleton")) out.add(e.getValue());
         }
         for (String tag : CARCASS_TAGS) {
-            var key = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, new ResourceLocation("butchery", tag));
-            for (var holder : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTagOrEmpty(key)) {
+            var key = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("butchery", tag));
+            for (var holder : BuiltInRegistries.BLOCK.getTagOrEmpty(key)) {
                 if (holder.unwrapKey().orElseThrow().location().getNamespace().equals("butchery")) out.add(holder.value());
             }
         }
@@ -404,14 +383,13 @@ public final class NativeButcheryProbe {
         return sorted;
     }
 
-    /** A block the walk follows into: any of Butchery's blocks but the metal tray a frog leaves. */
     static boolean followed(Block block) {
-        ResourceLocation id = ForgeRegistries.BLOCKS.getKey(block);
-        return id != null && id.getNamespace().equals("butchery") && !id.getPath().equals("metal_tray");
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block);
+        return id.getNamespace().equals("butchery") && !id.getPath().equals("metal_tray");
     }
 
     static String key(Block block) {
-        return String.valueOf(ForgeRegistries.BLOCKS.getKey(block));
+        return String.valueOf(BuiltInRegistries.BLOCK.getKey(block));
     }
 
     private static void run(GameTestHelper h) {
@@ -454,7 +432,6 @@ public final class NativeButcheryProbe {
                 if (property == null) entry.put("walks", walks(level, player, at, block));
                 blocks.put(key(block), entry);
             }
-            // Instant Bleeding converts on the click itself: what each bleeding carcass becomes.
             ButcheryconfigConfiguration.INSTANT_BLEED.set(true);
             Map<String, Object> bled = new LinkedHashMap<>();
             for (Block block : candidates()) {
@@ -463,7 +440,8 @@ public final class NativeButcheryProbe {
                     reset(level, at);
                     level.setBlock(at, state, 3);
                     Map<String, Object> result = click(level, player, at, "iron_cleaver", property);
-                    if (!key(block).equals(result.get("block")) || !String.valueOf(property == null ? "-" : state.getValue(property)).equals(String.valueOf(result.get("state"))))
+                    if (!key(block).equals(result.get("block"))
+                            || !String.valueOf(property == null ? "-" : state.getValue(property)).equals(String.valueOf(result.get("state"))))
                         bled.put(key(block) + "@" + (property == null ? "-" : state.getValue(property)), result);
                 }
             }
@@ -475,8 +453,8 @@ public final class NativeButcheryProbe {
         out.put("blocks", blocks);
         String version = String.valueOf(out.get("butchery"));
         try {
-            Files.writeString(Path.of("native-butchery-probe-" + version + ".json"), new GsonBuilder().setPrettyPrinting().create().toJson(out),
-                    StandardCharsets.UTF_8);
+            Files.writeString(Path.of("native-butchery-probe-" + version + ".json"),
+                    new GsonBuilder().setPrettyPrinting().create().toJson(out), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -484,7 +462,6 @@ public final class NativeButcheryProbe {
         h.succeed();
     }
 
-    /** One right-click through the server's use path, and what it changed. */
     static Map<String, Object> click(ServerLevel level, ServerPlayer player, BlockPos at, String tool, IntegerProperty property) {
         ItemStack held = tool.isEmpty() ? ItemStack.EMPTY : TestSupport.butcheryItem(tool);
         player.setItemInHand(InteractionHand.MAIN_HAND, held);
@@ -501,7 +478,7 @@ public final class NativeButcheryProbe {
         out.put("flags", flags(level, at));
         Map<String, Integer> drops = new TreeMap<>();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(3))) {
-            drops.merge(String.valueOf(ForgeRegistries.ITEMS.getKey(item.getItem().getItem())), item.getItem().getCount(), Integer::sum);
+            drops.merge(String.valueOf(BuiltInRegistries.ITEM.getKey(item.getItem().getItem())), item.getItem().getCount(), Integer::sum);
         }
         out.put("drops", drops);
         out.put("tool_worn", !held.isEmpty() && (held.getDamageValue() != damage || held.isEmpty()));
@@ -509,7 +486,6 @@ public final class NativeButcheryProbe {
         return out;
     }
 
-    /** A block without a blockstate is clicked again and again with each tool, recording each step. */
     private static Map<String, Object> walks(ServerLevel level, ServerPlayer player, BlockPos at, Block block) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (String tool : TOOLS) {
@@ -538,7 +514,6 @@ public final class NativeButcheryProbe {
         return out;
     }
 
-    /** The block entity's persistent data, values only for numbers and flags. */
     static Map<String, Object> flags(ServerLevel level, BlockPos at) {
         Map<String, Object> out = new TreeMap<>();
         BlockEntity be = level.getBlockEntity(at);

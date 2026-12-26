@@ -19,18 +19,18 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,7 +43,7 @@ import java.util.stream.Collectors;
  * fallbacks, rejected profiles and why, settings, recipe conflicts, death drops removed or kept) without rolling loot or
  * changing anything.
  */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID)
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID)
 public final class CompatCommands {
     private static final int MAX_LINES = 40;
 
@@ -179,7 +179,7 @@ public final class CompatCommands {
     }
 
     private static String key(Item item) {
-        return String.valueOf(ForgeRegistries.ITEMS.getKey(item));
+        return String.valueOf(BuiltInRegistries.ITEM.getKey(item));
     }
 
     private static String packs(java.util.Collection<String> packs) {

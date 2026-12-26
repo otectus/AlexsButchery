@@ -1,0 +1,20 @@
+{
+  "type": "alexsbutchery:rug",
+  "category": "misc",
+  "key": {
+    "a": {
+      "item": "alexsbutchery:grizzly_pelt"
+    },
+    "b": {
+      "item": "alexsbutchery:grizzly_bear_head"
+    }
+  },
+  "pattern": [
+    "aba",
+    " a "
+  ],
+  "result": {
+    "count": 1,
+    "id": "alexsbutchery:grizzly_bear_rug"
+  }
+}

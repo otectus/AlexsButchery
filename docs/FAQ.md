@@ -6,13 +6,13 @@
 Check these common causes in order:
 1. **It was a baby**: Baby mobs never drop carcasses.
 2. **It is one of the 8 excluded creatures**: Comb Jelly, Enderiophage, Flutter, Guster, Rocky Roller, Spectre, Sunbird, and Underminer have no carcass.
-3. **Wrong kill weapon**: By default, Butchery's *Only Cleavers Drop Carcasses* requires a cleaver or *Butcher's Touch*. On **Butchery 5.3+**, Farmer's Delight knives only count if *Farmers Delight Knives Drop Carcasses* is set to `true` in `config/Butchery.toml` (defaults to `false`).
+3. **Wrong kill weapon**: By default, Butchery's *Only Cleavers Drop Carcasses* requires a cleaver, *Butcher's Touch*, or Butchery `5.3.1`'s ranged *Hunter*. Farmer's Delight knives only count if *Farmers Delight Knives Drop Carcasses* is set to `true` in `config/Butchery.toml` (defaults to `false`).
 4. **Void Worm**: Always requires a `#butchery:boss_tool` weapon (such as a **Netherite Cleaver**) for the killing blow.
 5. **Config or official addon**: Check `mobs.disabledMobs`, `mobs.butcherTamedMobs` (if tamed), and `compat.deferToOfficialAddon` (if `butchery_alexs_mobs` is installed).
 6. **Blocked floor placement**: If a floor-placed giant died over the void, inside spawn protection, or inside a claim-protected area, block placement was cancelled and the creature dropped its normal loot instead.
 
 **Why did my kill drop no meat/fur/feathers alongside the carcass?**
-With `replaceMobDrops = true` (default), Alex's Butchery removes the normal drops that the carcass yields later (including active cooking-addon meats and cooked drops from fire kills). Specialty drops (crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, effect-holding seagulls, eggs) and items with NBT data stay. Set `replaceMobDrops = false` if you want both.
+With `replaceMobDrops = true` (default), Alex's Butchery removes the normal drops that the carcass yields later (including active cooking-addon meats and cooked drops from fire kills). Specialty drops (crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, effect-holding seagulls, eggs) and items with custom data components stay. Set `replaceMobDrops = false` if you want both.
 
 ---
 
@@ -31,7 +31,7 @@ If you pick up a hook-required carcass mid-bleed and set it down on the floor wi
 If you poured sulfuric acid on it, acid has an exclusive lock for 11 seconds (220 ticks) while dissolving it into a skeleton (`"The acid is still dissolving this carcass."`). No tool or second acid bottle can act until the skeleton appears.
 
 **The Skin Rack won't take my wet sponge (or my skin).**
-- You must apply **Salt** (`butchery:salt` / `#forge:salt`) *before* using a **Wet Sponge** (`butchery:sponge` soaked in a cauldron with `spongeWetness >= 1.0`).
+- You must apply **Salt** (`butchery:salt`, `#c:salt`, or `#forge:salt`) *before* using a **Wet Sponge** (`butchery:sponge` soaked in a cauldron with `spongeWetness >= 1.0`).
 - Only Butchery's **empty** Skin Rack (`blockstate == 0`) accepts a new skin.
 - To take back an uncured skin before wetting, **Sneak + right-click with an empty hand**.
 
@@ -58,10 +58,10 @@ Elephants that had already lost or lacked tusks (`Tusked = false`) and moose tha
 JEI's **Butchering** tab displays yields built from the connected server's active compatibility rules and datapacks (`CompatView`). Open a single-player world or connect to a server so the view arrives.
 
 **I edited `[compat]` or `[carcasses]` in `alexsbutchery-server.toml`, why didn't `/reload` apply it?**
-Forge reloads config files live, but `[carcasses]` and `[compat]` policy snapshots are frozen at world/server start to keep loot tables, recipes, and JEI synchronized. **Restart the world or dedicated server** for those changes to take effect.
+NeoForge reloads config files live, but `[carcasses]` and `[compat]` policy snapshots are frozen at world/server start to keep loot tables, recipes, and JEI synchronized. **Restart the world or dedicated server** for those changes to take effect.
 
-**Why won't my old Bear/Whale/Seal/Tusklin/Froststalker meat or turtle shells stack with Alex's Mobs Delight items?**
-Existing `alexsbutchery:*` items crafted or looted before installing the cooking addon remain valid items. Craft them 1:1 in any crafting grid to convert plain stacks (without custom NBT) into the addon's items. Note that shared meats (`raw_reptile_meat`, `raw_game_bird`, Butchery steaks, `raw_mantis_shrimp_tail`) cannot convert because a loose stack does not remember which species it came from.
+**Why won't my old Bear/Whale/Seal/Tusklin/Froststalker meat or turtle shells stack with cooking-addon items?**
+Existing `alexsbutchery:*` items crafted or looted before installing a cooking addon remain valid items. Craft them 1:1 in any crafting grid to convert plain stacks (without custom item components) into the addon's items. Note that shared meats (`raw_reptile_meat`, `raw_game_bird`, Butchery steaks, `raw_mantis_shrimp_tail`) cannot convert because a loose stack does not remember which species it came from.
 
 ---
 
@@ -81,6 +81,6 @@ Hitboxes and selection outlines use `data/alexsbutchery/carcass_bounds.json` on 
 ## Reporting a Bug
 
 Before opening an issue, gather:
-1. Exact versions of **Minecraft**, **Forge**, **Butchery**, **Alex's Mobs**, **Citadel**, and **Alex's Butchery** (plus optional mods such as Farmer's Delight, cooking addons, Immersive Tanning, Carry On, JEI, Jade).
+1. Exact versions of **Minecraft**, **NeoForge**, **Butchery**, **Alex's Mobs** (specify port, e.g. Raguto `1.22.17`), **Citadel**, and **Alex's Butchery** (plus optional mods such as Farmer's Delight, cooking addons, Immersive Tanning, Carry On, JEI, Jade).
 2. Output of `/alexsbutchery compat status` and `/alexsbutchery compat validate` (and `/alexsbutchery compat explain <creature>` if the issue involves yields or drops).
 3. Your `logs/latest.log` (and `serverconfig/alexsbutchery-server.toml` / datapack details if relevant).

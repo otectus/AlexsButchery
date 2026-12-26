@@ -13,30 +13,40 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -44,9 +54,12 @@ public final class CarcassTargetingTests {
     private static final BlockPos CENTRE = new BlockPos(32, 16, 32);
 
     private static ServerPlayer player(GameTestHelper h) {
-        var player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), new GameProfile(UUID.randomUUID(), "BoundsTest"));
-        player.connection = new ServerGamePacketListenerImpl(h.getLevel().getServer(), new Connection(PacketFlow.SERVERBOUND), player) {
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "BoundsTest");
+        var player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), profile, ClientInformation.createDefault());
+        player.connection = new ServerGamePacketListenerImpl(h.getLevel().getServer(), new Connection(PacketFlow.SERVERBOUND),
+                player, CommonListenerCookie.createInitial(profile, false)) {
             @Override public void send(Packet<?> packet) {}
+            @Override public void send(Packet<?> packet, @Nullable PacketSendListener listener) {}
         };
         player.setGameMode(GameType.SURVIVAL);
         return player;
@@ -63,7 +76,7 @@ public final class CarcassTargetingTests {
         Vec3 eye = Vec3.atLowerCornerOf(pos).add(local);
         player.setPos(eye.x, eye.y - player.getEyeHeight(), eye.z);
         player.setYRot(alongX ? (positive ? 90 : -90) : (positive ? 180 : 0)); player.setXRot(0);
-        return CarcassTargeting.pick(h.getLevel(), eye, eye.add(player.getLookAngle().scale(player.getBlockReach())), player);
+        return CarcassTargeting.pick(h.getLevel(), eye, eye.add(player.getLookAngle().scale(player.blockInteractionRange())), player);
     }
 
     @GameTest(template = "carcass_space", timeoutTicks = 200)
@@ -97,7 +110,8 @@ public final class CarcassTargetingTests {
         for (var action : Stages.actions(def)) {
             var hit = aim(h, player, pos, 2);
             h.assertTrue(hit != null, "remaining stage anatomy selectable");
-            h.assertTrue(!player.canReach(pos, 1.5), "anchor lies beyond the old server reach check");
+            h.assertTrue(!player.canInteractWithBlock(pos, ServerPlayer.INTERACTION_DISTANCE_VERIFICATION_BUFFER),
+                    "anchor lies beyond the vanilla server reach check");
             player.setItemInHand(InteractionHand.MAIN_HAND, TestSupport.butcheryItem(action.needsKnife() ? "iron_skinning_knife" : "iron_cleaver"));
             player.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, sequence++));
             int next = Stages.doneState(action, false, false);
@@ -138,11 +152,11 @@ public final class CarcassTargetingTests {
         player.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, 1));
         h.assertTrue(h.getLevel().getBlockState(pos) == state && !CarcassTargeting.canReach(player, pos), "wall blocks interaction");
         h.getLevel().removeBlock(wall, false);
-        aim(h, player, pos, player.getBlockReach() + 1);
+        aim(h, player, pos, player.blockInteractionRange() + 1);
         player.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, 2));
         h.assertTrue(h.getLevel().getBlockState(pos) == state, "out-of-reach interaction rejected");
         player.setGameMode(GameType.CREATIVE);
-        aim(h, player, pos, player.getBlockReach() + 1);
+        aim(h, player, pos, player.blockInteractionRange() + 1);
         player.gameMode.handleBlockBreakAction(pos, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.UP, h.getLevel().getMaxBuildHeight(), 3);
         h.assertTrue(h.getLevel().getBlockState(pos) == state, "out-of-reach breaking rejected");
         aim(h, player, pos, 2);
@@ -162,13 +176,14 @@ public final class CarcassTargetingTests {
         h.getLevel().setBlockAndUpdate(pos, state);
         player.setItemInHand(InteractionHand.MAIN_HAND, TestSupport.butcheryItem(Stages.actions(def).get(0).needsKnife() ? "iron_skinning_knife" : "iron_cleaver"));
         var hit = aim(h, player, pos, 2);
-        h.assertTrue(hit != null && !player.canReach(pos, 1.5), "a far overhang, beyond the anchor reach check");
-        java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock> denyUse =
+        h.assertTrue(hit != null && !player.canInteractWithBlock(pos, ServerPlayer.INTERACTION_DISTANCE_VERIFICATION_BUFFER),
+                "a far overhang, beyond the anchor reach check");
+        Consumer<PlayerInteractEvent.RightClickBlock> denyUse =
                 e -> { if (e.getPos().equals(pos)) e.setCanceled(true); };
-        java.util.function.Consumer<net.minecraftforge.event.level.BlockEvent.BreakEvent> denyBreak =
+        Consumer<BlockEvent.BreakEvent> denyBreak =
                 e -> { if (e.getPos().equals(pos)) e.setCanceled(true); };
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(denyUse);
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(denyBreak);
+        NeoForge.EVENT_BUS.addListener(denyUse);
+        NeoForge.EVENT_BUS.addListener(denyBreak);
         try {
             player.connection.handleUseItemOn(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, 0));
             h.assertTrue(h.getLevel().getBlockState(pos) == state, "a cancelled use leaves the carcass alone");
@@ -176,8 +191,8 @@ public final class CarcassTargetingTests {
             player.gameMode.handleBlockBreakAction(pos, ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, Direction.UP, h.getLevel().getMaxBuildHeight(), 1);
             h.assertTrue(h.getLevel().getBlockState(pos) == state, "a cancelled break leaves the carcass alone");
         } finally {
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(denyUse);
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(denyBreak);
+            NeoForge.EVENT_BUS.unregister(denyUse);
+            NeoForge.EVENT_BUS.unregister(denyBreak);
         }
         player.setGameMode(GameType.SURVIVAL);
         aim(h, player, pos, 2);
@@ -192,11 +207,11 @@ public final class CarcassTargetingTests {
         var state = ModBlocks.of(MobDefs.byId("catfish")).carcass().get().defaultBlockState().setValue(AbstractCarcassBlock.FACING, Direction.WEST);
         h.getLevel().setBlockAndUpdate(pos, state);
         var be = (CarcassBlockEntity) h.getLevel().getBlockEntity(pos);
-        var data = new net.minecraft.nbt.CompoundTag(); data.putInt("CatfishSize", 2); be.setMobData(data);
+        var data = new CompoundTag(); data.putInt("CatfishSize", 2); be.setMobData(data);
         var boxes = CarcassBounds.boxes(state, h.getLevel(), pos);
-        var saved = be.saveWithFullMetadata();
+        var saved = be.saveWithFullMetadata(h.getLevel().registryAccess());
         h.getLevel().removeBlockEntity(pos);
-        h.getLevel().setBlockEntity(BlockEntity.loadStatic(pos, state, saved));
+        h.getLevel().setBlockEntity(BlockEntity.loadStatic(pos, state, saved, h.getLevel().registryAccess()));
         h.assertTrue(boxes.equals(CarcassBounds.boxes(state, h.getLevel(), pos)), "variant and rotated bounds survive reload");
         h.assertTrue(aim(h, player(h), pos, 2) != null, "reloaded carcass remains targetable");
         h.succeed();
@@ -209,9 +224,9 @@ public final class CarcassTargetingTests {
         int checked = 0;
         for (var def : MobDefs.all()) {
             var entry = ModBlocks.of(def);
-            for (var holder : new Object[]{entry.carcass(), entry.drained(), entry.skeleton()}) {
+            for (var holder : new DeferredHolder<?, ?>[]{entry.carcass(), entry.drained(), entry.skeleton()}) {
                 if (holder == null) continue;
-                var block = (AbstractCarcassBlock) ((net.minecraftforge.registries.RegistryObject<?>) holder).get();
+                var block = (AbstractCarcassBlock) holder.get();
                 for (int stage : block.stateProperty().getPossibleValues()) for (var data : variants(def.id())) {
                     var state = block.defaultBlockState().setValue(block.stateProperty(), stage);
                     checked++;
@@ -238,7 +253,7 @@ public final class CarcassTargetingTests {
     private static List<CompoundTag> variants(String mob) {
         List<CompoundTag> data = new ArrayList<>();
         data.add(new CompoundTag());
-        java.util.function.Consumer<java.util.function.Consumer<CompoundTag>> add = edit -> { var nbt = new CompoundTag(); edit.accept(nbt); data.add(nbt); };
+        Consumer<Consumer<CompoundTag>> add = edit -> { var nbt = new CompoundTag(); edit.accept(nbt); data.add(nbt); };
         switch (mob) {
             case "catfish" -> { add.accept(n -> n.putInt("CatfishSize", 1)); add.accept(n -> n.putInt("CatfishSize", 2)); }
             case "elephant" -> add.accept(n -> n.putBoolean("Tusked", true));
@@ -262,14 +277,13 @@ public final class CarcassTargetingTests {
         h.getLevel().setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         h.getLevel().setBlockAndUpdate(pos, state);
         var full = CarcassBounds.geometry(state, h.getLevel(), pos).envelope();
-        for (var support : new net.minecraft.world.level.block.state.BlockState[]{Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
+        for (var support : new BlockState[]{Blocks.SMOOTH_STONE_SLAB.defaultBlockState(),
                 Blocks.DIRT_PATH.defaultBlockState(), Blocks.SOUL_SAND.defaultBlockState(), Blocks.WHITE_CARPET.defaultBlockState()}) {
             h.getLevel().setBlockAndUpdate(pos.below(), support);
-            double top = support.getCollisionShape(h.getLevel(), pos.below()).max(net.minecraft.core.Direction.Axis.Y);
+            double top = support.getCollisionShape(h.getLevel(), pos.below()).max(Direction.Axis.Y);
             var lowered = CarcassBounds.geometry(state, h.getLevel(), pos).envelope();
             h.assertTrue(Math.abs(lowered.minY - (full.minY + top - 1)) < 1E-9 && Math.abs(lowered.maxX - full.maxX) < 1E-9,
                     support + " lowers the anatomy by " + (1 - top));
-            // A level ray just above the support's surface, under the full-block anatomy, now meets the carcass.
             Vec3 eye = Vec3.atLowerCornerOf(pos).add(lowered.maxX + 2, top - 1 + .03, .5);
             var hit = CarcassTargeting.pick(h.getLevel(), eye, eye.add(-4, 0, 0), player(h));
             h.assertTrue(hit != null && hit.getBlockPos().equals(pos), support + ": the lowered body is selectable");
@@ -293,10 +307,9 @@ public final class CarcassTargetingTests {
                 "removed carcass is not found");
         h.getLevel().setBlockAndUpdate(pos, ModBlocks.of(MobDefs.byId("elephant")).drained().get().defaultBlockState());
         h.assertTrue(aim(h, player, pos, 2) != null, "a carcass placed again is found");
-        // A block entity replaced by a reload of its saved data, as on chunk reload.
-        var saved = h.getLevel().getBlockEntity(pos).saveWithFullMetadata();
+        var saved = h.getLevel().getBlockEntity(pos).saveWithFullMetadata(h.getLevel().registryAccess());
         h.getLevel().removeBlockEntity(pos);
-        h.getLevel().setBlockEntity(BlockEntity.loadStatic(pos, h.getLevel().getBlockState(pos), saved));
+        h.getLevel().setBlockEntity(BlockEntity.loadStatic(pos, h.getLevel().getBlockState(pos), saved, h.getLevel().registryAccess()));
         h.assertTrue(aim(h, player, pos, 2) != null, "reloaded carcass is found");
         h.succeed();
     }

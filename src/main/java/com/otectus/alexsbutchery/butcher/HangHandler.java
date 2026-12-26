@@ -6,12 +6,11 @@ import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.compat.ButcheryHooks;
 import com.otectus.alexsbutchery.def.MobDef;
+import com.otectus.alexsbutchery.item.MobBlockItem;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
-import com.otectus.alexsbutchery.item.MobBlockItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -29,31 +28,24 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Hanging a carcass on Butchery's hook or rope, as Butchery's {@code Place<mob>carcassProcedure} does: the block
  * below must be air, the carcass appears there hanging ({@code blockstate 1}), a rope advances one state (3 and 7
  * are full), and the rope sound plays. Fresh and drained carcasses both hang, and so do skeletons.
- *
- * <p>The carcass is placed by the ordinary item placement, as a click on the underside of the hook
- * ({@code AbstractCarcassBlock#getStateForPlacement} hangs it), so everything that guards placing a block guards hanging
- * one: Adventure mode needs the item's {@code CanPlaceOn} for the hook or rope, spectators never place, spawn protection
- * and the world border are checked at the destination below the hook, and Forge's block place event lets protection
- * mods refuse it, the placement then being rolled back with the item restored. The rope only advances, the sound only
- * plays and advancements are only granted once the hanging carcass and its block entity are really there. An earlier
- * handler's cancellation or denial of item use is respected.
  */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID)
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID)
 public final class HangHandler {
 
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || event.getUseItem() == Event.Result.DENY) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND || event.getUseItem() == TriState.FALSE) return;
         ItemStack stack = event.getItemStack();
         ModItems.Owner owner = ModItems.owner(stack.getItem());
         if (owner == null || (owner.kind() != ModItems.Kind.CARCASS && owner.kind() != ModItems.Kind.DRAINED
@@ -95,15 +87,9 @@ public final class HangHandler {
         return state.is(ButcheryHooks.hook()) || state.is(ButcheryHooks.rope());
     }
 
-    /**
-     * What the player may do here, on both sides: build at all (Adventure mode only with the item's {@code CanPlaceOn}
-     * naming the clicked hook or rope, as for any block placement), and reach a destination inside the world, its border
-     * and outside spawn protection.
-     */
     static boolean mayHang(Player player, Level level, BlockPos support, BlockPos below, ItemStack stack) {
         if (player.isSpectator()) return false;
-        if (!player.getAbilities().mayBuild && !stack.hasAdventureModePlaceTagForBlock(
-                level.registryAccess().registryOrThrow(Registries.BLOCK), new BlockInWorld(level, support, false))) return false;
+        if (!player.getAbilities().mayBuild && !stack.canPlaceOnBlockInAdventureMode(new BlockInWorld(level, support, false))) return false;
         return !level.isOutsideBuildHeight(below) && level.getWorldBorder().isWithinBounds(below)
                 && level.mayInteract(player, support) && level.mayInteract(player, below);
     }
@@ -118,7 +104,6 @@ public final class HangHandler {
         };
         ItemStack originalStack = stack.copy();
         BlockSnapshot originalDestination = BlockSnapshot.create(level.dimension(), level, below);
-        // The ordinary placement: Forge captures the change, posts the place event and undoes it (item included) if refused.
         UseOnContext context = new UseOnContext(player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atBottomCenterOf(support), Direction.DOWN, support, false));
         InteractionResult placed;
@@ -147,7 +132,6 @@ public final class HangHandler {
         if (sound != null) level.playSound(null, support, sound, SoundSource.BLOCKS, 0.5F, 1.0F);
         player.swing(InteractionHand.MAIN_HAND, true);
         if (player instanceof ServerPlayer sp && kind != ModItems.Kind.SKELETON) {
-            // Butchery's "Hanging Around" only knows its own carcass items; the rest of its tree follows from here.
             ButcheryHooks.grantAdvancement(sp, "hangingaround");
             ButcheringTrigger.INSTANCE.trigger(sp, def, ButcheringTrigger.Action.HANG);
         }
@@ -170,13 +154,13 @@ public final class HangHandler {
         return false;
     }
 
-    private static void rollbackPlaced(Level level, BlockPos pos, BlockState placed, @org.jetbrains.annotations.Nullable CarcassBlockEntity carcass,
+    private static void rollbackPlaced(Level level, BlockPos pos, BlockState placed, @Nullable CarcassBlockEntity carcass,
                                        BlockSnapshot original) {
         if (level.getBlockState(pos) != placed || level.getBlockEntity(pos) != carcass) return;
         boolean wasRestoring = level.restoringBlockSnapshots;
         level.restoringBlockSnapshots = true;
         try {
-            original.restore(true, false);
+            original.restore(Block.UPDATE_CLIENTS);
         } finally {
             level.restoringBlockSnapshots = wasRestoring;
         }
@@ -184,7 +168,7 @@ public final class HangHandler {
 
     private static void restoreStack(ItemStack stack, ItemStack original) {
         stack.setCount(original.getCount());
-        stack.setTag(original.hasTag() ? original.getTag().copy() : null);
+        stack.applyComponents(original.getComponents());
     }
 
     private HangHandler() {}

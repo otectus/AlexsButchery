@@ -300,21 +300,19 @@ final class HangingPose {
             }
             return new Layout(Map.copyOf(joints), anchor, balance);
         }
-        public VertexConsumer vertex(double x, double y, double z) {
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
             // Equivalent scaled matrices differ by a few float ulps. Quantise well below a visible
             // pixel so symmetric left/right attachment candidates keep the same deterministic tie.
             vertices.add(new Vector3f(Math.round(x * 100000) / 100000F,
                     Math.round(y * 100000) / 100000F, Math.round(z * 100000) / 100000F));
             return this;
         }
-        public VertexConsumer color(int r, int g, int b, int a) { return this; }
-        public VertexConsumer uv(float u, float v) { return this; }
-        public VertexConsumer overlayCoords(int u, int v) { return this; }
-        public VertexConsumer uv2(int u, int v) { return this; }
-        public VertexConsumer normal(float x, float y, float z) { return this; }
-        public void endVertex() {}
-        public void defaultColor(int r, int g, int b, int a) {}
-        public void unsetDefaultColor() {}
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
     private HangingPose() {}
 }

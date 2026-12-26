@@ -6,6 +6,7 @@ import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.client.render.*;
 import com.otectus.alexsbutchery.client.pose.PoseProfile;
 import com.otectus.alexsbutchery.def.MobDefs;
+import com.otectus.alexsbutchery.registry.ModBlockEntities;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -101,7 +102,7 @@ final class ItemPresentationChecks {
                 && cut.look() == StageTextures.Look.SKINNED);
         PoseStack pose = new PoseStack(); var frame = pose.last();
         ModelBounds broken = new ModelBounds() {
-            @Override public com.mojang.blaze3d.vertex.VertexConsumer vertex(double x, double y, double z) { throw new IllegalStateException("injected item render interruption"); }
+            @Override public com.mojang.blaze3d.vertex.VertexConsumer addVertex(float x, float y, float z) { throw new IllegalStateException("injected item render interruption"); }
         };
         boolean threw = false;
         try { CarcassPresentation.renderItem(visual, ItemDisplayContext.GUI, pose, type -> broken, 15728880, 0); }
@@ -142,7 +143,9 @@ final class ItemPresentationChecks {
 
     static ItemStack stack(String species, CompoundTag appearance) {
         var stack = new ItemStack(ModBlocks.of(MobDefs.byId(species)).carcass().get());
-        stack.getOrCreateTagElement("BlockEntityTag").put(CarcassBlockEntity.MOB_DATA, appearance.copy());
+        CompoundTag portable = new CompoundTag();
+        portable.put(CarcassBlockEntity.MOB_DATA, appearance.copy());
+        BlockItem.setBlockEntityData(stack, ModBlockEntities.CARCASS.get(), portable);
         return stack;
     }
 

@@ -1,6 +1,7 @@
 package com.otectus.alexsbutchery.item;
 
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
+import com.otectus.alexsbutchery.butcher.PortableCarcass;
 import com.otectus.alexsbutchery.registry.ModBlockEntities;
 import com.otectus.alexsbutchery.registry.ModItems;
 import net.minecraft.nbt.CompoundTag;
@@ -10,16 +11,16 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A head's appearance (the mob snapshot, {@code BlockEntityTag.MobData}) carried into what is made from it: the trophy
+ * A head's appearance (the mob snapshot, {@code block_entity_data.MobData}) carried into what is made from it: the trophy
  * mounted at Butchery's taxidermy table and the pelt rug. Only that compound moves, as a copy; a head without one
  * (harvested before heads kept it) simply makes a trophy with the default look, and nothing is invented for it.
  */
 public final class TrophyData {
 
-    /** The appearance a mob item carries, or null; the stack's own compound, so copy before keeping it. */
+    /** The appearance a mob item carries, or null; a defensive copy safe to mutate or retain. */
     @Nullable
     public static CompoundTag appearance(ItemStack stack) {
-        CompoundTag blockEntity = BlockItem.getBlockEntityData(stack);
+        CompoundTag blockEntity = PortableCarcass.blockEntityTag(stack);
         return blockEntity != null && blockEntity.contains(CarcassBlockEntity.MOB_DATA, Tag.TAG_COMPOUND)
                 ? blockEntity.getCompound(CarcassBlockEntity.MOB_DATA) : null;
     }
@@ -37,7 +38,7 @@ public final class TrophyData {
         CompoundTag look = appearance(head);
         if (look == null || look.isEmpty()) return result;
         ItemStack decorated = result.copy();
-        CompoundTag existing = BlockItem.getBlockEntityData(decorated);
+        CompoundTag existing = PortableCarcass.blockEntityTag(decorated);
         CompoundTag blockEntity = existing == null ? new CompoundTag() : existing.copy();
         blockEntity.remove("id");
         blockEntity.put(CarcassBlockEntity.MOB_DATA, look.copy());

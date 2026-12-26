@@ -8,14 +8,13 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 | | |
 |---|---|
-| Loader | forge-1.20.1 |
-| Minecraft | 1.20.1 |
-| Forge | 47.4.23 |
-| Java | 17 |
-| Gradle | 8.8 |
-| ForgeGradle | 6.0.54 |
-| Mappings | official 1.20.1 |
-| Parchment plugin | no |
+| Loader | neoforge-1.21.1 |
+| Minecraft | 1.21.1 |
+| NeoForge | 21.1.268 |
+| Java | 21 |
+| Gradle | 9.2.1 |
+| ModDevGradle | 2.0.148 |
+| Mappings | Mojmap + Parchment |
 | Mixins | yes |
 | Datagen wired into resources | yes |
 
@@ -26,11 +25,11 @@ com.otectus.alexsbutchery                            1 file
 com.otectus.alexsbutchery.advancement                1 file
 com.otectus.alexsbutchery.block                      14 files
 com.otectus.alexsbutchery.block.entity               2 files
-com.otectus.alexsbutchery.butcher                    15 files
+com.otectus.alexsbutchery.butcher                    16 files
 com.otectus.alexsbutchery.client                     1 file
 com.otectus.alexsbutchery.client.compat              1 file
 com.otectus.alexsbutchery.client.compat.carryon      1 file
-com.otectus.alexsbutchery.client.compat.carryon.mixin 3 files
+com.otectus.alexsbutchery.client.compat.carryon.mixin 2 files
 com.otectus.alexsbutchery.client.compat.jei          3 files
 com.otectus.alexsbutchery.client.gui                 1 file
 com.otectus.alexsbutchery.client.mixin               2 files
@@ -46,41 +45,53 @@ com.otectus.alexsbutchery.item                       2 files
 com.otectus.alexsbutchery.mixin                      3 files
 com.otectus.alexsbutchery.mixin.compat               2 files
 com.otectus.alexsbutchery.recipe                     1 file
-com.otectus.alexsbutchery.registry                   7 files
+com.otectus.alexsbutchery.registry                   8 files
 ```
 
-## Registered content (6 entries)
+## Registered content (8 entries)
 
 ### Blocks (1)
 
 | id | field | type | declared in |
 |---|---|---|---|
-| `skin_rack` | `SKIN_RACK` | `SkinRackBlock` | src/main/java/com/otectus/alexsbutchery/registry/ModBlocks.java |
+| `skin_rack` | `SKIN_RACK` | `Block, SkinRackBlock` | src/main/java/com/otectus/alexsbutchery/registry/ModBlocks.java |
 
 ### Block entities (2)
 
 | id | field | type | declared in |
 |---|---|---|---|
-| `carcass` | `CARCASS` | `BlockEntityType<CarcassBlockEntity>` | src/main/java/com/otectus/alexsbutchery/registry/ModBlockEntities.java |
-| `skin_rack` | `SKIN_RACK` | `BlockEntityType<SkinRackBlockEntity>` | src/main/java/com/otectus/alexsbutchery/registry/ModBlockEntities.java |
+| `carcass` | `CARCASS` | `BlockEntityType<?>, BlockEntityType<Carca...` | src/main/java/com/otectus/alexsbutchery/registry/ModBlockEntities.java |
+| `skin_rack` | `SKIN_RACK` | `BlockEntityType<?>, BlockEntityType<SkinR...` | src/main/java/com/otectus/alexsbutchery/registry/ModBlockEntities.java |
 
 ### Recipe serializers (1)
 
 | id | field | type | declared in |
 |---|---|---|---|
-| `rug` | `RUG` | `RugRecipe.Serializer` | src/main/java/com/otectus/alexsbutchery/registry/ModRecipeSerializers.java |
+| `rug` | `RUG` | `RecipeSerializer<?>, RugRecipe.Serializer` | src/main/java/com/otectus/alexsbutchery/registry/ModRecipeSerializers.java |
 
 ### Loot Pool Entry Type (1)
 
 | id | field | type | declared in |
 |---|---|---|---|
-| `compat_yield` | `COMPAT_YIELD` | `LootPoolEntryType` | src/main/java/com/otectus/alexsbutchery/registry/ModLootEntries.java |
+| `compat_yield` | `COMPAT_YIELD` | `LootPoolEntryType, LootPoolEntryType` | src/main/java/com/otectus/alexsbutchery/registry/ModLootEntries.java |
 
 ### Loot Condition Type (1)
 
 | id | field | type | declared in |
 |---|---|---|---|
-| `mob_data` | `MOB_DATA` | `LootItemConditionType` | src/main/java/com/otectus/alexsbutchery/registry/ModLootEntries.java |
+| `mob_data` | `MOB_DATA` | `LootItemConditionType, LootItemConditionType` | src/main/java/com/otectus/alexsbutchery/registry/ModLootEntries.java |
+
+### Loot Function Type (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `copy_carcass_data` | `COPY_CARCASS_DATA` | `LootItemFunctionType<?>, LootItemFunction...` | src/main/java/com/otectus/alexsbutchery/registry/ModLootEntries.java |
+
+### Trigger Type (1)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `butchering` | `BUTCHERING` | `CriterionTrigger<?>, ButcheringTrigger` | src/main/java/com/otectus/alexsbutchery/registry/ModTriggers.java |
 
 ## Data generation
 
@@ -115,161 +126,46 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 <!-- MODMAP:AUTO:END — everything below is hand-maintained and preserved -->
 
 
-
-
-
-
-
 ## Current focus
 
-0.2.3 fixes the Carry On 2.1.5/2.1.6 client crash and aligns the Bone Serpent wall trophy: `CarryOnGate` gates
-optional Carry On mixins on the physical client before transformation using installed version metadata and non-loading
-ASM `ClassReader` shape probes (`2.1.2.7-baked-model` via `CarriedObjectRenderMixin` vs `2.1.5-render-block` via
-`CarriedObjectRenderBlockMixin`), falling back to Carry On's native block rendering with one warning on unrecognized
-future releases. `CarryOnCarcassRenderer` uses one consistent candidate per third-person render, derives scale/height
-compensation from verified contract constants, defensively copies `CarryOnDataCapability` tags, evicts stale previews on
-non-carcass carries and world changes, and restores full `PoseStack` state on mid-render failures; `/alexsbutchery compat status`
-reports side-aware Carry On diagnostics. Pose profiles add `head_attachment` (`"head_attachment": ["headtop"]` on
-`bone_serpent`) so empty-root heads with swept-back horns seat their cranium flush against the `15/16` plaque wood face
-across all four horizontal facings; `ModelMungus` dummy camera-tracking eye drift is neutralized, and the bundled
-anatomy export is revision 6.
-
-0.2.2 corrects head and trophy contact: trophy skulls meet the wood face behind the plaque in every facing; the first
-solid skull/neck anchor ignores root-owned antlers and descendant ears/tusks, while an empty Cosmaw mouth root falls back
-to solid descendants. Cube bounds now measure transformed inflated/shrunk corners; flat planes do not support loose heads.
-Small trophies use a wall plaque (not the tilted native tabletop stand), with plaque size/trim in collision and selection;
-head/rug offsets are local to their facing, cached head poses clear on reload, and the bundled anatomy export is revision
-5. Release evidence: `docs/0.2.2-head-mount-validation.md`.
-
-0.2.1 also implements the carcass scaling/carrying/placement handoff: explicit item display contexts and visual culling,
-shared appearance decoding, optional Carry On rendering from each player's tile data, independent death-placement and
-ground-bleeding policies, and transactional portable progress. See `docs/0.2.1-carcass-validation.md` for release evidence.
-
-0.2.1 fixes the 0.2.0 review (`Alexs_Butchery_Bug_Review_and_Implementation_Plan.md`, AB-01..AB-18): the head-to-trophy
-look, wall-hung mounts and head selection, Jade for Butchery's own carcasses and skin rack, exclusive acid, resumable
-bleeding/acid, placement permissions, equal instant/timed blood, pre-damage tool loot, rack drops, more death-drop
-replacement, transactional dual-addon recipes, accurate JEI/Jade/creative presentation and the bounds export's home.
-
-0.2.0 is the cooking-addon compatibility release (Alex's Mobs Delight 1.1.0, Alex's Delight 1.5): contextual yields
-per creature, product group and stage, per-species death-drop removal, the dual-addon recipe policy, a synced client
-view for JEI and the creative tabs, operator diagnostics, and datapack profiles (`docs/compat-profiles.md`).
-
-Earlier: phases 4 and 5 (integrations and the requested polish) have landed. Jade shows each carcass's next step, the tool it
-needs, and bleeding and acid progress, plus the skin rack's state. An "Alex's Mobs" category ships in Butchery's
-Patchouli guide. Seven advancements sit under Butchery's tree, and Butchery's own chain is granted where our blocks
-stand in for its. Farmer's Delight cutting recipes are included, along with acid-made skeleton blocks and four pelt
-rugs. The renderer now draws multipart bodies, catfish sizes and each renderer's own size, and centres heads on
-their geometry. A per-mob gallery in the smoke test (`run/screenshots/smoketest_mob_<mob>.png`, side-on) was
-reviewed for all 82 mobs.
+`0.2.3` is the initial standalone **NeoForge 1.21.1** release (Java 21, ModDevGradle `2.0.148`, NeoForge `21.1.268` /
+`[21.1.176,21.2)`), version-aligned with Forge `1.20.1` `0.2.3`. It targets **Butchery `5.3.1`** (`libs/butchery-5.3.1-neoforge-1.21.1.jar`,
+gitignored) and **Raguto's Alex's Mobs Unofficial Port `1.22.17` + Citadel Unofficial Port `2.7.5`**, carrying full
+82-species / 331-form parity, Bone Serpent `head_attachment: ["headtop"]` wall-mount alignment, Mungus eye-tracking
+neutralization, freshly exported 1.21.1 `carcass_bounds.json` (`1,314` entries, revision `6`), and pre-mixin
+`CarryOnGate` visual adapters for Carry On `2.2.6.13` (`2.2.6-baked-model`) and `2.2.8` (`2.2.8-render-block`).
 
 ## Roadmap
 
-- [x] Jade tooltip (stage and next tool), Patchouli pages, our own advancements, Farmer's Delight cutting
-- [x] Skeleton blocks via acid bottle, pelt rugs (tiger, snow leopard, grizzly, bison)
-- [x] Multipart mobs draw their body segments (profile `segments`); catfish size read from the snapshot
-- [x] Pose profiles reviewed per mob from the gallery; fixed: floating belly-down carcasses, torsos named `chest`
-      hidden as gear, the centipede's profile never loading, head/trophy/rug head placement
-- [ ] Per-mob head offsets where a close look finds a part clipping; void worm coil
-      is bulky
-- [ ] Phase 5 remainder: sounds reuse, CurseForge description, `installMod` task
-- [x] Performance pass (frame time and targeting benchmark, `-PperfBench`), old-save fixture (`-PsaveCompat`), Ultima pack test
-- [x] 0.2.1 review fixes (AB-01..AB-18)
-- [x] 0.2.2 head-contact fixes: all 62 head species checked across facings/geometry variants, side-view galleries, release jar
-- [x] 0.2.3 Carry On 2.1.5/2.1.6 adapter + pre-mixin ASM gate, Bone Serpent `head_attachment` cranium alignment, revision 6 bounds export
+- [x] Port core registries, `DataComponents.BLOCK_ENTITY_DATA` portable payloads, `CustomPacketPayload` networking, and singular `1.21.1` datagen
+- [x] Export verified NeoForge `1.21.1` `carcass_bounds.json` (`revision: 6`, `alexsmobs: 1.22.17`, `citadel: 2.7.5`)
+- [x] Verify Carry On `2.2.6.13` (`2.2.6` descriptor) & `2.2.8` adapters plus unsupported-version native fallback
+- [x] Pass all 6 GameTest profiles, 7 client smoke/geometry/item/carry/multi-world suites, and dedicated-server checks
+- [ ] Audit `1.21.1` cooking-addon releases (`Alex's Delight 1.6+` / `Alex's Mobs Delight` `1.21.1` builds) against `def/CompatDefs` when stable
 
 ## Decisions
 
-- Blocks and items are registered by looping `def/MobDefs` and `def/ItemDefs`; the auto inventory above therefore
-  lists almost nothing. Add a mob by adding a table row, then `runData`.
-- Carcass `blockstate` numbering is Butchery's (fresh 0/1; drained hanging 1-5, ground 0, 6-9; skinless fresh 4-6 / 7-9)
-  so Butchery's tag-driven hints, drips, apron and advancements work unchanged. Do not renumber.
-- Fresh/drained carcasses render Alex's Mobs' models through `client/render/CarcassScene`. `StageTextures` composites
-  terrapin appearance layers before draining. `StageGeometry` fits separate muscle and skeletal meshes to the model's
-  local boxes, retaining its hierarchy and posing; tissue materials do not inherit coat markings. Fully transparent
-  source cubes stay absent (alternate tusks/antlers). Borrowed mesh lists and visibility are restored after rendering.
-- `HangingPose` brings profile hind legs inward at their joints and seats an actual mesh surface directly on the
-  hook bowl/rope knot, using the support's own facing. There is no generated sling. The remaining surface area
-  balances beneath the attachment; cuts and skeletons are fitted to their own visible geometry.
-  `hanging.legs`/`forelegs`, `leg_pitch`, and `pitch` distinguish vertical quadrupeds, inverted bipeds and tail-up bodies.
-  Ordered `hanging.attachment` parts select solid anatomy instead of fins or tentacles (`binding` remains a legacy
-  alias). Forelegs and tails fall from their joints; `hanging.rotations` specifies absolute local XYZ angles in
-  degrees for authored poses such as the octopus's folded arms. Joint lengths and living models are preserved.
-  Sampled attachment layouts have a bounded cache, cleared with model/texture caches; borrowed rotations are restored.
-- Cuts reduce the remaining tissue and expose ribs, including tailless mobs. Multipart cuts shorten the chain while
-  keeping surviving segments whole. Already skeletal mobs retain their original geometry/material (`skeletal` profile
-  flag). Turtle shells disappear at CUT_1, when their shell item drops.
-- The client smoke test checks actual emitted vertices for all 82 mobs, all 61 skeletons, variant pixels, and model
-  restoration after normal and interrupted renders. `smoketest_asset_*.png` compares stages and terrapin variants.
-- Drops go through `LivingDropsEvent` at `LOWEST` (after Alex's Mobs Delight's Dimensional Slicer additions); Butchery's
-  `/kill` cleanup is not reproduced. A carcass kill removes `CompatState.suppression(entity)`: the creature's own
-  `replacedDrops` still in `#alexsbutchery:replaced_by_carcass`, every active profile's `death_equivalents` for it, their
-  smelting results (burning deaths), and pack-added tag entries for every creature. Stacks with item data are kept.
-- The tags `butchery_alexs_mobs:*` belong to the official add-on and are never shipped here; blood is drained by
-  calling Butchery's fill procedures directly (`compat/ButcheryHooks`).
-- Butchery's skin rack cannot show new skins, so hanging ours swaps the block for `alexsbutchery:skin_rack`, which
-  reuses Butchery's salted/wet/leather rack models and swaps Butchery's empty rack back.
-- Cooking addons are answered inside the stage tables, not after them: each replaceable product group (`Drop.group`:
-  meat, shell, tail, tentacles, fish) is one `alexsbutchery:compat_yield` pool whose native drops live unchanged in
-  `alexsbutchery:carcass_native/<mob>/<stage>/<group>`. `compat/CompatResolver` builds `CompatState` per server at start
-  and after each successful reload (profiles from `data/*/alexsbutchery/compat_profiles`, written by datagen from
-  `def/CompatDefs`); the entry walks its provider chain (selection file, `compat.providerPriority`, one unlisted
-  provider, native). Malformed profile reloads keep the last valid set. `compat/RecipePolicy` resolves the four
-  dual-addon recipe conflicts from the clean recipe list; `compat/CompatView` goes to clients on login and reload (JEI,
-  creative tabs) ahead of the recipe/tag packets. `compat.*` settings are snapshotted at server start (`CompatPolicy`).
-- The old item-only `compat/Substitutions` is gone; no output is rewritten after a table roll.
-- Pose profiles are keyed by mob id (`pose_profiles/<mob>.json`), not entity id; the centipede's entity is
-  `centipede_head`. The smoke test fails if any mob lacks its own profile.
-- `CarcassModels` calls each renderer's `LivingEntityRenderer#scale` hook (SRG `m_7546_`) on a scratch pose per
-  snapshot: Alex's Mobs picks its model there (catfish sizes, anaconda/bone serpent/void worm segment types, bison,
-  blobfish) and sets its size. Only the uniform scale is kept; riding translations are dropped.
-- Multipart bodies are drawn from the segment entities' own renderers, placed by the profile's `segments` block
-  (spacing from Alex's Mobs' spawn code): coiled or S-curved lying, hanging straight by the tail.
-- Heads (block, trophy, rug) are centred on the head part's box, turned by its rotation, and rest on their surface.
-- Patchouli 1.20 dropped book `extend`; the pages ship in Butchery's namespace
-  (`assets/butchery/patchouli_books/butchers_guide/en_us/{categories,entries}/alexsbutchery*`), generated by
-  `data/ModGuideBook` from the mob table. They are literal English, as Butchery's book is not i18n.
-- Our advancements hang under `butchery:butcher`; criterion `alexsbutchery:butchering` (action, mob, floor) is
-  open to packs. Butchery's own chain (`firstcarcass`, `hangingaround`, the skin rack steps) is granted from our
-  handlers only once its parent is done, as Butchery does.
-- Farmer's Delight cutting turns our raw meats into its generic cuts (minced beef, chicken cuts, bacon, cod
-  slices), conditional on `farmersdelight`, like Butchery's own beef/pork/mutton conversions.
-- Acid (`butcher/Acid`) dissolves a whole carcass (state 0 or 1, fresh or drained, not bleeding) in 220 ticks
-  counted in the block entity; `SkeletonBlock` is an `AbstractCarcassBlock`, so skeletons hang on hooks too.
-  Bleeding mobs and fish have skeletons; bloodless mobs, both mosquitoes, the giant squid, the Void Worm and the
-  Murmur do not (`MobDef.hasSkeleton`).
-- A rug is a block model (`models/block/rug.json`, pelt texture from `art/butchery_art.py`) plus the mob's head drawn
-  by the block entity renderer; three pelts around the head craft it (`alexsbutchery:rug`, the shaped recipe whose rug
-  takes the head's MobData). A coat variant (`MobDef.rugCoat`: the white tiger) is the block state `coat_variant` and an
-  item model override. Rugs check only their anchor's support and overhang on purpose; Butchery's own rugs check none.
-- Appearance travels as `BlockEntityTag.MobData` only (`item/TrophyData`): head loot copies it (`copy_nbt`), Butchery's
-  taxidermy table gets it through `mixin/TaxidermyResultMixin` at its one result write (`TaxidermytableOnTickUpdateProcedure`
-  lambda, the same in 5.2 and 5.3), rugs through `RugRecipe#assemble`, and every head/mount/skeleton/rug drop copies it.
-- Whole carcasses also carry `Bleeding`, `BleedTicks`, `Fills` and `AcidTicks` in their item; `CarcassBlockEntity#load`
-  validates them (only a bleeding fresh carcass bleeds, never past its blood class; acid wins over bleeding).
-- Instant bleeding repeats Butchery's 50 mB `fillGrate` for the fills still owed; the instant-fill procedures are not
-  called (5.2 fills 1000 mB at once, 5.3 50 mB).
-- Native Jade guidance is data, not code: `NativeButcheryProbe` walks Butchery's real handlers, `tools/native_butchery_table.py`
-  keeps per block the flags its handlers read and the recommended tool per node, per Butchery version; unknown
-  versions, states or flags show nothing. Player corpses are left to Butchery 5.3's own Jade line.
-- Resource-pack pose overrides change drawing only; selection stays the bundled export (`PoseProfiles` logs overrides).
-- Forge 47.4.23 and Citadel 2.6.3 are the lowest declared versions: the only ones exercised.
+- Paired checkout under `neoforge-1.21.1/` keeps Forge `1.20.1` (`0.2.3`) at the repository root untouched while sharing the
+  exact species roster (`def/MobDefs`), stage numbering, pose profiles (`assets/alexsbutchery/pose_profiles/*.json`), and
+  schema-v1 `compat_profiles` contract.
+- Portable item appearance and processing progress use `DataComponents.BLOCK_ENTITY_DATA` (`BlockItem.setBlockEntityData`
+  with `ModBlockEntities.CARCASS`), falling back to `DataComponents.CUSTOM_DATA` `BlockEntityTag` if supplied by a datapack.
+- `CarcassModels` reflects unobfuscated Mojmap `LivingEntityRenderer#scale(LivingEntity, PoseStack, float)` directly on
+  NeoForge `1.21.1`. `ButcheryHooks` resolves data-driven `1.21.1` enchantments via `ItemEnchantments` holders, checking
+  both `butchery:butcherstouch` and Butchery `5.3.1`'s ranged `butchery:hunter` enchantment.
+- NeoForge `21.1.x` does not update `ModConfigSpec.ConfigValue#cachedValue` when `.set(...)` is called on `.worldRestart()`
+  options, and loads global server configs from `FMLPaths.CONFIGDIR` (`config/alexsbutchery-server.toml`) with per-world
+  overrides in `saves/<world>/serverconfig/alexsbutchery-server.toml`. `CarcassPolicy.reloadFromConfig()` and
+  `CompatPolicy.fromConfig()` explicitly call `clearCache()` before reading `.worldRestart()` values.
+- Upstream `carryon-neoforge-1.21.1-2.2.6.13.jar` declares `version = "2.2.6"` in `META-INF/neoforge.mods.toml`;
+  `CarryOnGate.REVIEWED_VERSIONS` maps both `"2.2.6"` and `"2.2.6.13"` to `Adapter.V2_2_6` (`renderBakedModel`) and `"2.2.7"`/`"2.2.8"`
+  to `Adapter.V2_2_8` (`renderBlock` + `drawThirdPerson(float, Matrix4f)`), always subject to full ASM bytecode verification.
 
 ## Known issues
 
-- Butchery's own log noise in dev: its ravager model has an invalid rotation and its Farmer's Delight recipes/tags
-  reference missing items when Farmer's Delight is absent. Not ours.
-- `check_mod.py` notes one "item model without item" per loop-registered item; false positives. Its one warning
-  (`skin_rack` has no item) is by design.
-- Forge's `PlayerAdvancements.award` refuses FakePlayers; GameTests that check advancements use a plain
-  `ServerPlayer` borrowing a FakePlayer's no-op connection (`TestSupport.advancementPlayer`).
-- The smoke-test window is tiled by Hyprland, so screenshots come out 1900x566 rather than 1280x720.
-- Forge autosaves a config value on `set()` and its file watcher reloads the file later on another thread; GameTests that
-  flip config raced with those reloads. `test/TestRun` stops watching this mod's and Butchery's config files in the
-  GameTest server.
-- Butchery 5.3 no longer calls its piglin brute and brown horse bleeding procedures: those carcasses hang but cannot
-  be bled there (5.2 bleeds them). Not ours; Jade offers no next step for them on 5.3.
-- Butchery's own skin rack: an empty hand on the black horse, fox and sheep skin states (2, 10, 18; on 5.2 also the brown
-  mooshroom, gray horse and snow fox, 3, 11, 19) clears the skin without giving it back. Not ours; Jade never suggests it.
-- Butchery's taxidermy table exposes every slot to hoppers: one below pulls the wheat, head and empty mount back out
-  before a trophy is made (observed by `NativeButcheryProbe`, 5.2 and 5.3), so the station cannot be automated that way.
-  Upstream; our result bridge only adds the head's look to the result the table computes.
+- Multiple unofficial `1.21.1` ports of Alex's Mobs declare `modId = "alexsmobs"`; installing two simultaneously fails FML
+  mod discovery. `0.2.3` pins and validates Raguto's `1.22.17` + Citadel `2.7.5`.
+- Butchery `5.3.1` NeoForge `1.21.1` ships an unused plural `data/farmersdelight/tags/items/tools/knives.json` and logs a
+  missing `butchery:enchantable/weapon` tag warning at startup; upstream noise, not ours.
+- `check_mod.py` reports 1 expected warning (`skin_rack` block has no BlockItem by design) and 415 notes for loop-registered
+  species items, identical to the Forge `1.20.1` baseline.

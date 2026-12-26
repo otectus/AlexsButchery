@@ -6,6 +6,7 @@ import com.otectus.alexsbutchery.block.SkinRackBlock;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.block.entity.SkinRackBlockEntity;
 import com.otectus.alexsbutchery.butcher.Acid;
+import com.otectus.alexsbutchery.butcher.PortableCarcass;
 import com.otectus.alexsbutchery.def.BloodClass;
 import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
@@ -13,16 +14,16 @@ import com.otectus.alexsbutchery.registry.ModItems;
 import net.mcreator.butchery.jei_recipes.TaxidermyRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -30,11 +31,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import static com.otectus.alexsbutchery.test.TestSupport.ORIGIN;
 import static com.otectus.alexsbutchery.test.TestSupport.alexsMob;
@@ -50,8 +52,8 @@ import static com.otectus.alexsbutchery.test.TestSupport.use;
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class ButcheryGameTests {
-    private static final ResourceLocation KANGAROO_MEAT = new ResourceLocation("alexsmobs:kangaroo_meat");
-    private static final ResourceLocation KANGAROO_HIDE = new ResourceLocation("alexsmobs:kangaroo_hide");
+    private static final ResourceLocation KANGAROO_MEAT = ResourceLocation.parse("alexsmobs:kangaroo_meat");
+    private static final ResourceLocation KANGAROO_HIDE = ResourceLocation.parse("alexsmobs:kangaroo_hide");
 
     @GameTest(template = "empty")
     public static void cleaverKillDropsOneCarcassAndNoMeat(GameTestHelper h) {
@@ -104,7 +106,7 @@ public final class ButcheryGameTests {
         BlockPos abs = h.absolutePos(hook);
         var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, abs,
                 new BlockHitResult(Vec3.atCenterOf(abs), Direction.SOUTH, abs, false));
-        MinecraftForge.EVENT_BUS.post(event);
+        NeoForge.EVENT_BUS.post(event);
         h.assertTrue(event.isCanceled(), "the hook click is handled");
         BlockState below = h.getBlockState(hook.below());
         h.assertTrue(below.is(ModBlocks.of(MobDefs.byId("kangaroo")).carcass().get()), "carcass placed under the hook");
@@ -124,9 +126,6 @@ public final class ButcheryGameTests {
                 .setValue(AbstractCarcassBlock.BLOCKSTATE_FRESH, 1));
         use(h, carcassPos, player);
         h.assertTrue(h.getBlockEntity(carcassPos) instanceof CarcassBlockEntity c && c.isBleeding(), "cleaver starts the bleeding");
-        // Waited for, not timed from the test's start: a block entity only ticks once its chunk is block-ticking, which a
-        // freshly loaded test area can reach some ticks after the test's own clock started. The carcass's bleed clock
-        // still has to run its whole course (20 fills of 45 ticks) before it drains.
         int[] clock = {0};
         h.onEachTick(() -> {
             if (h.getBlockEntity(carcassPos) instanceof CarcassBlockEntity c && c.isBleeding()) clock[0] = c.bleedTicks();
@@ -138,8 +137,8 @@ public final class ButcheryGameTests {
                 .thenExecute(() -> {
                     h.assertTrue(clock[0] >= BloodClass.REGULAR.totalTicks() - 1, "it drained only after its whole bleed, clock " + clock[0]);
                     h.assertTrue(h.getBlockState(carcassPos).getValue(AbstractCarcassBlock.BLOCKSTATE_STAGED) == 1, "drained carcass still hangs (blockstate 1)");
-                    int amount = h.getBlockEntity(ORIGIN).getCapability(ForgeCapabilities.FLUID_HANDLER)
-                            .map(handler -> handler.getFluidInTank(0).getAmount()).orElse(-1);
+                    var handler = h.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, h.absolutePos(ORIGIN), null);
+                    int amount = handler == null ? -1 : handler.getFluidInTank(0).getAmount();
                     h.assertTrue(amount == 1000, "grate holds 1000 mB of blood, got " + amount);
                 })
                 .thenSucceed();
@@ -236,8 +235,8 @@ public final class ButcheryGameTests {
     public static void taxidermyRecipeIsRegistered(GameTestHelper h) {
         var recipe = h.getLevel().getRecipeManager().byKey(AlexsButchery.id("taxidermy/kangaroo_head_mount"));
         h.assertTrue(recipe.isPresent(), "kangaroo head mount taxidermy recipe exists");
-        h.assertTrue(recipe.get() instanceof TaxidermyRecipe, "it is a Butchery taxidermy recipe");
-        h.assertTrue(recipe.get().getResultItem(h.getLevel().registryAccess()).is(ModItems.of(MobDefs.byId("kangaroo")).mount().get()),
+        h.assertTrue(recipe.get().value() instanceof TaxidermyRecipe, "it is a Butchery taxidermy recipe");
+        h.assertTrue(recipe.get().value().getResultItem(h.getLevel().registryAccess()).is(ModItems.of(MobDefs.byId("kangaroo")).mount().get()),
                 "it produces the kangaroo head mount");
         h.setBlock(ORIGIN, Blocks.AIR.defaultBlockState());
         h.succeed();
@@ -261,7 +260,6 @@ public final class ButcheryGameTests {
         h.assertTrue(acid.isEmpty(), "the acid bottle was used up");
         h.assertTrue(player.getInventory().contains(new ItemStack(Items.GLASS_BOTTLE)), "the empty bottle comes back");
         h.assertTrue(advancementDone(h, player, AlexsButchery.id("bare_bones")), "pouring acid grants Bare Bones");
-        // Waited for (see hangingCarcassBleedsIntoGrateAndDrains): the acid clock must still run out before the skeleton.
         int[] acidLeft = {Acid.DISSOLVE_TICKS};
         h.onEachTick(() -> {
             if (h.getBlockEntity(pos) instanceof CarcassBlockEntity c && c.isDissolving()) acidLeft[0] = c.acidTicks();
@@ -309,7 +307,7 @@ public final class ButcheryGameTests {
         h.getLevel().destroyBlock(h.absolutePos(ORIGIN), true, player);
         var drops = TestSupport.items(h).stream().filter(e -> e.getItem().is(ModItems.of(def).skeleton().get())).toList();
         h.assertTrue(drops.size() == 1, "the skeleton drops itself, found " + drops.size() + " among " + TestSupport.items(h));
-        CompoundTag tag = BlockItem.getBlockEntityData(drops.get(0).getItem());
+        CompoundTag tag = PortableCarcass.blockEntityTag(drops.get(0).getItem());
         h.assertTrue(tag != null && tag.getCompound(CarcassBlockEntity.MOB_DATA).getBoolean("White"), "the dropped skeleton keeps the snapshot");
         h.succeed();
     }
@@ -320,10 +318,10 @@ public final class ButcheryGameTests {
         for (String mob : new String[]{"tiger", "snow_leopard", "grizzly_bear", "bison"}) {
             var recipe = recipes.byKey(AlexsButchery.id("rug/" + mob + "_rug"));
             h.assertTrue(recipe.isPresent(), mob + " rug recipe exists");
-            h.assertTrue(recipe.get().getResultItem(h.getLevel().registryAccess()).is(ModItems.of(MobDefs.byId(mob)).rug().get()),
+            h.assertTrue(recipe.get().value().getResultItem(h.getLevel().registryAccess()).is(ModItems.of(MobDefs.byId(mob)).rug().get()),
                     mob + " rug recipe makes the " + mob + " rug");
         }
-        boolean farmersDelight = net.minecraftforge.fml.ModList.get().isLoaded("farmersdelight");
+        boolean farmersDelight = ModList.get().isLoaded("farmersdelight");
         h.assertTrue(recipes.byKey(AlexsButchery.id("farmersdelight/cutting/raw_whale_meat")).isPresent() == farmersDelight,
                 "cutting board recipes load only with Farmer's Delight");
         h.succeed();
@@ -335,7 +333,7 @@ public final class ButcheryGameTests {
         h.setBlock(ORIGIN.below(), Blocks.STONE.defaultBlockState());
         h.assertTrue(rug.canSurvive(h.getLevel(), h.absolutePos(ORIGIN)), "a rug lies on the floor");
         h.assertTrue(!rug.canSurvive(h.getLevel(), h.absolutePos(ORIGIN.above(2))), "a rug does not float");
-        h.assertTrue(rug.is(net.minecraft.tags.BlockTags.DAMPENS_VIBRATIONS), "a rug dampens vibrations like carpet");
+        h.assertTrue(rug.is(BlockTags.DAMPENS_VIBRATIONS), "a rug dampens vibrations like carpet");
         h.succeed();
     }
 
@@ -344,12 +342,12 @@ public final class ButcheryGameTests {
         var player = TestSupport.advancementPlayer(h);
         BlockPos hookAt = ORIGIN.above(2);
         h.setBlock(hookAt, butcheryBlock("hook").defaultBlockState());
-        ResourceLocation hanging = new ResourceLocation("butchery", "hangingaround");
+        ResourceLocation hanging = ResourceLocation.fromNamespaceAndPath("butchery", "hangingaround");
         hangCarcass(h, player, hookAt);
         h.assertTrue(!advancementDone(h, player, hanging), "Hanging Around waits for The Chosen One");
-        h.assertTrue(advancementDone(h, player, AlexsButchery.id("wild_game")) == false, "Wild Game needs a kill");
-        grant(h, player, new ResourceLocation("butchery", "butcher"));
-        grant(h, player, new ResourceLocation("butchery", "firstcarcass"));
+        h.assertTrue(!advancementDone(h, player, AlexsButchery.id("wild_game")), "Wild Game needs a kill");
+        grant(h, player, ResourceLocation.fromNamespaceAndPath("butchery", "butcher"));
+        grant(h, player, ResourceLocation.fromNamespaceAndPath("butchery", "firstcarcass"));
         h.setBlock(hookAt.below(), Blocks.AIR.defaultBlockState());
         hangCarcass(h, player, hookAt);
         h.assertTrue(advancementDone(h, player, hanging), "hanging our carcass grants Butchery's Hanging Around");
@@ -359,13 +357,13 @@ public final class ButcheryGameTests {
     @GameTest(template = "empty")
     public static void cleaverKillGrantsWildGameAndTheChosenOne(GameTestHelper h) {
         var player = TestSupport.advancementPlayer(h);
-        grant(h, player, new ResourceLocation("butchery", "butcher"));
+        grant(h, player, ResourceLocation.fromNamespaceAndPath("butchery", "butcher"));
         player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_cleaver"));
         LivingEntity kangaroo = (LivingEntity) h.spawn(alexsMob("kangaroo"), ORIGIN);
         kill(h, kangaroo, player);
         h.runAfterDelay(2, () -> {
             h.assertTrue(advancementDone(h, player, AlexsButchery.id("wild_game")), "a carcass kill grants Wild Game");
-            h.assertTrue(advancementDone(h, player, new ResourceLocation("butchery", "firstcarcass")), "and Butchery's The Chosen One");
+            h.assertTrue(advancementDone(h, player, ResourceLocation.fromNamespaceAndPath("butchery", "firstcarcass")), "and Butchery's The Chosen One");
             h.succeed();
         });
     }
@@ -373,18 +371,18 @@ public final class ButcheryGameTests {
     private static void hangCarcass(GameTestHelper h, ServerPlayer player, BlockPos hookAt) {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.of(MobDefs.byId("kangaroo")).carcass().get()));
         BlockPos abs = h.absolutePos(hookAt);
-        MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, abs,
+        NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, abs,
                 new BlockHitResult(Vec3.atCenterOf(abs), Direction.SOUTH, abs, false)));
     }
 
     private static boolean advancementDone(GameTestHelper h, ServerPlayer player, ResourceLocation id) {
-        var advancement = h.getLevel().getServer().getAdvancements().getAdvancement(id);
+        var advancement = h.getLevel().getServer().getAdvancements().get(id);
         if (advancement == null) throw new IllegalStateException("No advancement " + id);
         return player.getAdvancements().getOrStartProgress(advancement).isDone();
     }
 
     private static void grant(GameTestHelper h, ServerPlayer player, ResourceLocation id) {
-        var advancement = h.getLevel().getServer().getAdvancements().getAdvancement(id);
+        var advancement = h.getLevel().getServer().getAdvancements().get(id);
         if (advancement == null) throw new IllegalStateException("No advancement " + id);
         var progress = player.getAdvancements().getOrStartProgress(advancement);
         for (String criterion : progress.getRemainingCriteria()) player.getAdvancements().award(advancement, criterion);
@@ -399,7 +397,7 @@ public final class ButcheryGameTests {
         BlockPos abs = h.absolutePos(ORIGIN);
         var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, abs,
                 new BlockHitResult(Vec3.atCenterOf(abs), Direction.SOUTH, abs, false));
-        MinecraftForge.EVENT_BUS.post(event);
+        NeoForge.EVENT_BUS.post(event);
         h.assertTrue(h.getBlockState(ORIGIN).is(ModBlocks.SKIN_RACK.get()), "our skin swaps Butchery's rack for ours");
         h.assertTrue(pelt.isEmpty(), "the pelt was hung");
         h.assertTrue(h.getBlockEntity(ORIGIN) instanceof SkinRackBlockEntity rack && rack.skin().is(ModItems.simple("tiger_pelt").get()), "the rack holds the pelt");
@@ -408,12 +406,11 @@ public final class ButcheryGameTests {
         use(h, ORIGIN, player);
         h.assertTrue(((SkinRackBlockEntity) h.getBlockEntity(ORIGIN)).stage() == SkinRackBlock.STAGE_SALTED, "salt -> salted");
         ItemStack sponge = butcheryItem("sponge");
-        sponge.getOrCreateTag().putDouble("spongeWetness", 2.0);
+        TestSupport.setCustomTag(sponge, t -> t.putDouble("spongeWetness", 2.0));
         player.setItemInHand(InteractionHand.MAIN_HAND, sponge);
         use(h, ORIGIN, player);
         h.assertTrue(((SkinRackBlockEntity) h.getBlockEntity(ORIGIN)).stage() == SkinRackBlock.STAGE_CURING, "wet sponge -> curing");
-        h.assertTrue(sponge.getOrCreateTag().getDouble("spongeWetness") == 1.0, "the sponge lost one use");
-        // Waited for (see hangingCarcassBleedsIntoGrateAndDrains): cured once the rack's own 90-second clock has run.
+        h.assertTrue(TestSupport.customTag(sponge).getDouble("spongeWetness") == 1.0, "the sponge lost one use");
         h.startSequence()
                 .thenWaitUntil(() -> h.assertTrue(((SkinRackBlockEntity) h.getBlockEntity(ORIGIN)).stage() == SkinRackBlock.STAGE_DONE, "cured after 90 seconds"))
                 .thenExecute(() -> {

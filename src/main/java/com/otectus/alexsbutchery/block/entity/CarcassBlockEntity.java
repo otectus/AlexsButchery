@@ -2,6 +2,7 @@ package com.otectus.alexsbutchery.block.entity;
 
 import com.otectus.alexsbutchery.block.CarcassBounds;
 import com.otectus.alexsbutchery.block.CarcassIndex;
+import com.otectus.alexsbutchery.block.DrainedCarcassBlock;
 import com.otectus.alexsbutchery.block.MobBlock;
 import com.otectus.alexsbutchery.butcher.Acid;
 import com.otectus.alexsbutchery.butcher.Bleeding;
@@ -9,6 +10,7 @@ import com.otectus.alexsbutchery.butcher.PortableCarcass;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -134,8 +136,8 @@ public class CarcassBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         PortableCarcass.save(this, tag);
     }
 
@@ -144,8 +146,8 @@ public class CarcassBlockEntity extends BlockEntity {
      * loads them here, so a carcass picked up mid-way never starts a fresh, fully paid process again.
      */
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         restorePortable(PortableCarcass.decode(tag, getBlockState(), def()), false);
     }
 
@@ -173,14 +175,14 @@ public class CarcassBlockEntity extends BlockEntity {
     private void syncFlags() {
         if (bleeding) getPersistentData().putBoolean("isBleeding", true);
         else getPersistentData().remove("isBleeding");
-        if (getBlockState().getBlock() instanceof com.otectus.alexsbutchery.block.DrainedCarcassBlock)
+        if (getBlockState().getBlock() instanceof DrainedCarcassBlock)
             getPersistentData().putBoolean("isDrained", true);
         else getPersistentData().remove("isDrained");
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return saveWithoutMetadata(registries);
     }
 
     @Nullable
@@ -190,12 +192,12 @@ public class CarcassBlockEntity extends BlockEntity {
     }
 
     /**
-     * Frustum culling for the renderer: the anatomy's own envelope (which the geometry review checks contains every
-     * rendered vertex) plus a block of slack, so a visible tail or a whale's jaw is drawn while its anchor is off screen.
-     * Carcasses, skeletons, heads and trophies have exported anatomy; a rug's head lies on its own pelt.
+     * Frustum culling for {@code CarcassRenderer#getRenderBoundingBox}: the anatomy's own envelope (which the geometry
+     * review checks contains every rendered vertex) plus a block of slack, so a visible tail or a whale's jaw is drawn
+     * while its anchor is off screen. Carcasses, skeletons, heads and trophies have exported anatomy; a rug's head lies
+     * on its own pelt.
      */
-    @Override
-    public AABB getRenderBoundingBox() {
+    public AABB renderBounds() {
         if (level != null && CarcassBounds.selectable(getBlockState().getBlock()))
             return CarcassBounds.geometry(getBlockState(), level, worldPosition).envelope().move(worldPosition).inflate(1);
         return new AABB(worldPosition).inflate(2, 2, 2);

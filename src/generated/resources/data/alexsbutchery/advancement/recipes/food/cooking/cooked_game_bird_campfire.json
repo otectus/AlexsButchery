@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_raw_game_bird": {
+      "conditions": {
+        "items": [
+          {
+            "items": "alexsbutchery:raw_game_bird"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "alexsbutchery:cooking/cooked_game_bird_campfire"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_raw_game_bird"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "alexsbutchery:cooking/cooked_game_bird_campfire"
+    ]
+  }
+}

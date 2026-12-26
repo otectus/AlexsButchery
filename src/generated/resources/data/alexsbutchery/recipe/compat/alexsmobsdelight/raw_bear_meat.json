@@ -1,0 +1,23 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "alexsmobsdelight"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "alexsbutchery_compat",
+  "ingredients": [
+    {
+      "type": "neoforge:components",
+      "components": {},
+      "items": "alexsbutchery:raw_bear_meat",
+      "strict": true
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "alexsmobsdelight:raw_bear_meat"
+  }
+}

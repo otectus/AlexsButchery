@@ -23,7 +23,7 @@ public final class ModTags {
         public static final TagKey<Block> RUGS = ours("rugs");
 
         private static TagKey<Block> butchery(String path) {
-            return TagKey.create(Registries.BLOCK, new ResourceLocation("butchery", path));
+            return TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("butchery", path));
         }
 
         private static TagKey<Block> ours(String path) {
@@ -48,11 +48,15 @@ public final class ModTags {
         public static final TagKey<Item> RUGS = ours("rugs");
         public static final TagKey<Item> BUTCHERY_RAW_MEAT = butchery("raw_meat");
         public static final TagKey<Item> BUTCHERY_MEAT = butchery("meat");
-        public static final TagKey<Item> FORGE_RAW_MEAT = TagKey.create(Registries.ITEM, new ResourceLocation("forge", "raw_meat"));
-        public static final TagKey<Item> FORGE_COOKED_MEAT = TagKey.create(Registries.ITEM, new ResourceLocation("forge", "cooked_meat"));
+        public static final TagKey<Item> FORGE_RAW_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("forge", "raw_meat"));
+        public static final TagKey<Item> FORGE_COOKED_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("forge", "cooked_meat"));
+        public static final TagKey<Item> C_RAW_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "raw_meat"));
+        public static final TagKey<Item> C_COOKED_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "cooked_meat"));
+        public static final TagKey<Item> C_FOODS_RAW_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "foods/raw_meat"));
+        public static final TagKey<Item> C_FOODS_COOKED_MEAT = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "foods/cooked_meat"));
 
         private static TagKey<Item> butchery(String path) {
-            return TagKey.create(Registries.ITEM, new ResourceLocation("butchery", path));
+            return TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("butchery", path));
         }
 
         private static TagKey<Item> ours(String path) {

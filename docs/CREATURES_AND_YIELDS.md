@@ -161,7 +161,7 @@ None of these have skeletons or skins, and none drop Butchery organs except Crim
 
 ### Meat Families (23 families → 46 items)
 
-Every raw meat cooks into its cooked counterpart via **Smelting** (200 ticks), **Smoking** (100 ticks), or **Campfire Cooking** (600 ticks), granting `0.35` XP. Raw meats join `#forge:raw_meat`, `#butchery:raw_meat`, and `#butchery:meat`; cooked meats join `#forge:cooked_meat` and `#butchery:meat`.
+Every raw meat cooks into its cooked counterpart via **Smelting** (200 ticks), **Smoking** (100 ticks), or **Campfire Cooking** (600 ticks), granting `0.35` XP. Raw meats join `#minecraft:meat`, `#c:raw_meat`, `#c:foods/raw_meat`, `#forge:raw_meat`, `#butchery:raw_meat`, and `#butchery:meat`; cooked meats join `#minecraft:meat`, `#c:cooked_meat`, `#c:foods/cooked_meat`, `#forge:cooked_meat`, and `#butchery:meat`.
 
 | Meat Family | Raw ID (`alexsbutchery:...`) | Raw Food / Sat | Cooked ID (`alexsbutchery:...`) | Cooked Food / Sat |
 |---|---|---|---|---|

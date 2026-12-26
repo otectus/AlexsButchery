@@ -11,10 +11,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -27,8 +28,7 @@ import static com.otectus.alexsbutchery.test.TestSupport.butcheryItem;
 
 /**
  * Evidence for the release report: three real kills and full processings each of a grizzly bear, a crocodile and a
- * bison under this run's mods and rules, written to {@code compat-three-animals.json} (death drops and per-stage
- * outputs). The assertions live in CompatYieldTests; this only records.
+ * bison under this run's mods and rules, written to {@code compat-three-animals.json}.
  */
 @GameTestHolder(AlexsButchery.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -60,7 +60,7 @@ public final class CompatReportTests {
         }
         try {
             Files.writeString(Path.of("compat-three-animals.json"), new GsonBuilder().setPrettyPrinting().create().toJson(report));
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new IllegalStateException(e);
         }
         h.succeed();

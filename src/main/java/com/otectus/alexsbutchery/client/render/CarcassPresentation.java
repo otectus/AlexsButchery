@@ -238,7 +238,7 @@ public final class CarcassPresentation {
         for (var cube : chosen.cubeList) for (int i = 0; i < 8; i++) {
             Vector3f v = transform.transformPosition(new Vector3f((i % 2 == 0 ? cube.posX1 : cube.posX2) / 16F,
                     ((i & 2) == 0 ? cube.posY1 : cube.posY2) / 16F, ((i & 4) == 0 ? cube.posZ1 : cube.posZ2) / 16F));
-            body.vertex(v.x, v.y, v.z);
+            body.addVertex(v.x, v.y, v.z);
         }
         capture.grip = capture.grip.add(body.bounds().getCenter());
         capture.grips++;

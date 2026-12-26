@@ -58,8 +58,8 @@ public final class StageTextures {
             try {
                 image = read(source);
                 tint(image, turtle.getTurtleColor());
-                overlay(image, new ResourceLocation("alexsmobs", "textures/entity/terrapin/overlay/terrapin_shell_pattern_" + shell + ".png"), turtle.getShellColor());
-                overlay(image, new ResourceLocation("alexsmobs", "textures/entity/terrapin/overlay/terrapin_skin_pattern_" + skin + ".png"), turtle.getSkinColor());
+                overlay(image, ResourceLocation.fromNamespaceAndPath("alexsmobs", "textures/entity/terrapin/overlay/terrapin_shell_pattern_" + shell + ".png"), turtle.getShellColor());
+                overlay(image, ResourceLocation.fromNamespaceAndPath("alexsmobs", "textures/entity/terrapin/overlay/terrapin_skin_pattern_" + skin + ".png"), turtle.getSkinColor());
                 return register(key, image);
             } catch (IOException | RuntimeException e) {
                 if (image != null) image.close();

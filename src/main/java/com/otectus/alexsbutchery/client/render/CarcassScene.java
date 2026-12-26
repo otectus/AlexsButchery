@@ -384,7 +384,7 @@ public final class CarcassScene {
                     StageGeometry.render(shape, profile, headModel, look, done, hasSkeleton, pose, buffers, light);
                 } else {
                     VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
-                    shape.model().renderToBuffer(pose, consumer, light, OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F);
+                    shape.model().renderToBuffer(pose, consumer, light, OverlayTexture.NO_OVERLAY);
                 }
             });
         } finally {

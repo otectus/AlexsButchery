@@ -1,9 +1,9 @@
 package com.otectus.alexsbutchery.mixin.compat;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import net.minecraftforge.fml.loading.FMLLoader;
-import net.minecraftforge.fml.loading.moddiscovery.ModFileInfo;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.fml.loading.moddiscovery.ModFileInfo;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -27,7 +27,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Early-loading capability gate and bytecode shape probe for optional Carry On client presentation.
+ * Early-loading capability gate and bytecode shape probe for optional Carry On client presentation on NeoForge 1.21.1.
  *
  * <p>Evaluated once during {@link CarryOnMixinPlugin#onLoad(String)} using loader metadata and raw {@code .class} bytes
  * from Carry On's mod file, never loading or initializing Carry On or Minecraft classes before Mixin transformation.
@@ -37,8 +37,7 @@ import java.util.function.Supplier;
 public final class CarryOnGate {
     private static final Logger LOGGER = LoggerFactory.getLogger("alexsbutchery");
 
-    private static final String ACCESSOR_MIXIN = "com.otectus.alexsbutchery.client.compat.carryon.mixin.CarryOnDataAccessor";
-    private static final String LEGACY_RENDER_MIXIN = "com.otectus.alexsbutchery.client.compat.carryon.mixin.CarriedObjectRenderMixin";
+    private static final String LEGACY_RENDER_MIXIN = "com.otectus.alexsbutchery.client.compat.carryon.mixin.CarriedObjectRenderLegacyMixin";
     private static final String BLOCK_RENDER_MIXIN = "com.otectus.alexsbutchery.client.compat.carryon.mixin.CarriedObjectRenderBlockMixin";
 
     private static final String PLAYER_INTERNAL = "net/minecraft/world/entity/player/Player";
@@ -47,6 +46,7 @@ public final class CarryOnGate {
     private static final String BLOCK_DESC = "Lnet/minecraft/world/level/block/Block;";
     private static final String BLOCK_STATE_DESC = "Lnet/minecraft/world/level/block/state/BlockState;";
     private static final String POSE_STACK_DESC = "Lcom/mojang/blaze3d/vertex/PoseStack;";
+    private static final String MATRIX4F_DESC = "Lorg/joml/Matrix4f;";
     private static final String MULTI_BUFFER_DESC = "Lnet/minecraft/client/renderer/MultiBufferSource;";
     private static final String ITEM_STACK_DESC = "Lnet/minecraft/world/item/ItemStack;";
     private static final String BAKED_MODEL_DESC = "Lnet/minecraft/client/resources/model/BakedModel;";
@@ -69,21 +69,25 @@ public final class CarryOnGate {
     private static final String RENDER_BAKED_MODEL_DESC = "(" + ITEM_STACK_DESC + POSE_STACK_DESC + MULTI_BUFFER_DESC + "I" + BAKED_MODEL_DESC + ")V";
     private static final String RENDER_BLOCK_DESC = "(" + BLOCK_STATE_DESC + ITEM_STACK_DESC + POSE_STACK_DESC + MULTI_BUFFER_DESC + "I" + BAKED_MODEL_DESC + ")V";
     private static final String DRAW_FIRST_PERSON_BLOCK_DESC = "(" + PLAYER_DESC + MULTI_BUFFER_DESC + POSE_STACK_DESC + "I" + BLOCK_STATE_DESC + ")V";
-    private static final String DRAW_THIRD_PERSON_DESC = "(F" + POSE_STACK_DESC + ")V";
+    private static final String DRAW_THIRD_PERSON_DESC = "(F" + MATRIX4F_DESC + ")V";
 
     private static final String NATIVE_FALLBACK = "Carry On native block renderer";
 
-    /** Explicitly reviewed Carry On Forge 1.20.1 version-to-adapter table. Unknown versions fall back safely. */
+    /**
+     * Explicitly reviewed Carry On NeoForge 1.21.1 version-to-adapter table. Note that upstream
+     * {@code carryon-neoforge-1.21.1-2.2.6.13.jar} declares {@code version = "2.2.6"} in {@code neoforge.mods.toml}.
+     */
     private static final Map<String, Adapter> REVIEWED_VERSIONS = Map.of(
-            "2.1.2.7", Adapter.V2_1_2,
-            "2.1.5", Adapter.V2_1_5,
-            "2.1.6", Adapter.V2_1_5
+            "2.2.6", Adapter.V2_2_6,
+            "2.2.6.13", Adapter.V2_2_6,
+            "2.2.7", Adapter.V2_2_8,
+            "2.2.8", Adapter.V2_2_8
     );
 
     public enum Adapter {
         NONE("none", Set.of()),
-        V2_1_2("2.1.2.7-baked-model", Set.of(ACCESSOR_MIXIN, LEGACY_RENDER_MIXIN)),
-        V2_1_5("2.1.5-render-block", Set.of(ACCESSOR_MIXIN, BLOCK_RENDER_MIXIN));
+        V2_2_6("2.2.6-baked-model", Set.of(LEGACY_RENDER_MIXIN)),
+        V2_2_8("2.2.8-render-block", Set.of(BLOCK_RENDER_MIXIN));
 
         private final String id;
         private final Set<String> mixins;
@@ -137,7 +141,7 @@ public final class CarryOnGate {
                     "dedicated server skips client visual mixins", "server carry data preserved natively");
             return current;
         }
-        Result evaluated = probe(version, internalName -> readModClassBytes(modFile, internalName), CarryOnGate::bootstrapMixinExtras);
+        Result evaluated = probe(version, internalName -> readModClassBytes(modFile, internalName), CarryOnGate::verifyMixinExtras);
         current = evaluated;
         if (evaluated.active()) {
             LOGGER.info("Carry On {} verified: adapter={}, gate={}, scale={}, heightDivisor={}, fallback={}",
@@ -154,25 +158,18 @@ public final class CarryOnGate {
         return current.adapter().enables(mixinClassName);
     }
 
-    /**
-     * Pure deterministic contract check against Carry On's version and raw class bytes, without classloading targets.
-     *
-     * @param version          installed Carry On version string
-     * @param classBytes       returns raw {@code .class} bytes for an internal class name (without {@code .class}), or null
-     * @param mixinExtrasCheck bootstraps MixinExtras and returns {@code null} on success or a failure reason
-     */
     public static Result probe(String version, Function<String, byte[]> classBytes, Supplier<String> mixinExtrasCheck) {
         String normalizedVersion = version == null ? "unknown" : version.trim();
         Adapter candidate = REVIEWED_VERSIONS.get(normalizedVersion);
         if (candidate == null) {
             return new Result(State.UNSUPPORTED_VERSION, normalizedVersion, Adapter.NONE, Contract.DEFAULT,
-                    "unverified Carry On version " + normalizedVersion + " (tested: 2.1.2.7, 2.1.5, 2.1.6)", NATIVE_FALLBACK);
+                    "unverified Carry On version " + normalizedVersion + " (tested: 2.2.6.13, 2.2.8)", NATIVE_FALLBACK);
         }
 
         ClassNode carryData = readNode(classBytes, CARRY_DATA_INTERNAL);
         if (carryData == null) return shapeFailure(normalizedVersion, "missing CarryOnData");
-        if (!hasField(carryData, "nbt", COMPOUND_TAG_DESC)) return shapeFailure(normalizedVersion, "missing CarryOnData.nbt");
-        if (!hasMethod(carryData, "getBlock", "()" + BLOCK_STATE_DESC)
+        if (!hasMethod(carryData, "getNbt", "()" + COMPOUND_TAG_DESC)
+                || !hasMethod(carryData, "getBlock", "()" + BLOCK_STATE_DESC)
                 || !hasMethod(carryData, "getContentNbt", "()" + COMPOUND_TAG_DESC)
                 || !hasMethod(carryData, "getActiveScript", "()" + OPTIONAL_DESC)
                 || !hasMethod(carryData, "isCarrying", "(" + CARRY_TYPE_DESC + ")Z")) {
@@ -213,7 +210,7 @@ public final class CarryOnGate {
                 || !hasStaticMethod(helper, "performScriptTransformation", "(" + POSE_STACK_DESC + SCRIPT_DESC + ")V")) {
             return shapeFailure(normalizedVersion, "CarryRenderHelper transform method drift");
         }
-        Float thirdPersonScale = extractGeneralScale(applyGeneral);
+        Float thirdPersonScale = extractUniformPoseScale(applyGeneral);
         if (thirdPersonScale == null || Math.abs(thirdPersonScale - 0.6F) > 1.0E-4F) {
             return shapeFailure(normalizedVersion, "CarryRenderHelper general scale changed (" + thirdPersonScale + ")");
         }
@@ -221,8 +218,8 @@ public final class CarryOnGate {
         if (heightDivisor == null || Math.abs(heightDivisor - 1.2F) > 1.0E-4F) {
             return shapeFailure(normalizedVersion, "CarryRenderHelper block height divisor changed (" + heightDivisor + ")");
         }
-        String drawHelperMethod = candidate == Adapter.V2_1_2 ? "renderBakedModel" : "renderBlock";
-        String drawHelperDesc = candidate == Adapter.V2_1_2 ? RENDER_BAKED_MODEL_DESC : RENDER_BLOCK_DESC;
+        String drawHelperMethod = candidate == Adapter.V2_2_6 ? "renderBakedModel" : "renderBlock";
+        String drawHelperDesc = candidate == Adapter.V2_2_6 ? RENDER_BAKED_MODEL_DESC : RENDER_BLOCK_DESC;
         if (!hasStaticMethod(helper, drawHelperMethod, drawHelperDesc)) {
             return shapeFailure(normalizedVersion, "missing CarryRenderHelper." + drawHelperMethod + drawHelperDesc);
         }
@@ -231,7 +228,7 @@ public final class CarryOnGate {
         if (render == null) return shapeFailure(normalizedVersion, "missing CarriedObjectRender");
         MethodNode firstPerson = findStaticMethod(render, "drawFirstPersonBlock", DRAW_FIRST_PERSON_BLOCK_DESC);
         if (firstPerson == null) return shapeFailure(normalizedVersion, "missing CarriedObjectRender.drawFirstPersonBlock");
-        Float firstPersonScale = extractFirstPersonScale(firstPerson);
+        Float firstPersonScale = extractUniformPoseScale(firstPerson);
         if (firstPersonScale == null || Math.abs(firstPersonScale - 2.5F) > 1.0E-4F) {
             return shapeFailure(normalizedVersion, "CarriedObjectRender first-person scale changed (" + firstPersonScale + ")");
         }
@@ -261,22 +258,15 @@ public final class CarryOnGate {
         }
     }
 
-    private static String bootstrapMixinExtras() {
+    private static String verifyMixinExtras() {
         ClassLoader loader = CarryOnGate.class.getClassLoader();
         for (String required : new String[]{
-                "com/llamalad7/mixinextras/MixinExtrasBootstrap.class",
                 "com/llamalad7/mixinextras/injector/wrapoperation/WrapOperation.class",
                 "com/llamalad7/mixinextras/injector/wrapoperation/Operation.class",
                 "com/llamalad7/mixinextras/sugar/Local.class"}) {
             if (loader.getResource(required) == null) return "missing MixinExtras class " + required;
         }
-        try {
-            Class.forName("com.llamalad7.mixinextras.MixinExtrasBootstrap", true, loader)
-                    .getMethod("init").invoke(null);
-            return null;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            return "MixinExtras bootstrap failed: " + e.getClass().getSimpleName();
-        }
+        return null;
     }
 
     private static ClassNode readNode(Function<String, byte[]> classBytes, String internalName) {
@@ -289,14 +279,6 @@ public final class CarryOnGate {
         } catch (RuntimeException e) {
             return null;
         }
-    }
-
-    private static boolean hasField(ClassNode node, String name, String desc) {
-        if (node.fields == null) return false;
-        for (FieldNode f : node.fields) {
-            if ((f.access & Opcodes.ACC_STATIC) == 0 && name.equals(f.name) && desc.equals(f.desc)) return true;
-        }
-        return false;
     }
 
     private static boolean hasStaticField(ClassNode node, String name, String desc) {
@@ -327,21 +309,12 @@ public final class CarryOnGate {
         return null;
     }
 
-    /** Extracts the uniform scale constant applied right before PoseStack#scale(FFF)V in applyGeneralTransformations. */
-    private static Float extractGeneralScale(MethodNode applyGeneral) {
-        return extractUniformPoseScale(applyGeneral);
-    }
-
-    private static Float extractFirstPersonScale(MethodNode drawFirstPersonBlock) {
-        return extractUniformPoseScale(drawFirstPersonBlock);
-    }
-
     private static Float extractUniformPoseScale(MethodNode method) {
         if (method.instructions == null) return null;
         for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
             if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEVIRTUAL
                     && "com/mojang/blaze3d/vertex/PoseStack".equals(call.owner)
-                    && ("scale".equals(call.name) || "m_85841_".equals(call.name))
+                    && "scale".equals(call.name)
                     && "(FFF)V".equals(call.desc)) {
                 Float z = prevFloatConstant(call.getPrevious());
                 AbstractInsnNode p2 = prevReal(call.getPrevious());
@@ -354,7 +327,6 @@ public final class CarryOnGate {
         return null;
     }
 
-    /** Verifies applyBlockTransformations invokes applyGeneralTransformations, getRenderHeight, and divides by 1.2F. */
     private static Float extractBlockHeightDivisor(MethodNode applyBlock) {
         if (applyBlock.instructions == null) return null;
         boolean callsGeneral = false;
@@ -374,7 +346,6 @@ public final class CarryOnGate {
         return callsGeneral && callsHeight ? divisor : null;
     }
 
-    /** Verifies exact injection sites and a single unambiguous Player local in CarriedObjectRender#drawThirdPerson. */
     private static String verifyThirdPersonBody(MethodNode thirdPerson, String drawMethod, String drawDesc) {
         if (thirdPerson.instructions == null) return "empty CarriedObjectRender.drawThirdPerson";
         int applyBlockCalls = 0;

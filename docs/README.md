@@ -1,6 +1,6 @@
 # Alex's Butchery Documentation
 
-Welcome to the documentation for **Alex's Butchery** (Minecraft 1.20.1, Forge). These guides explain how to hunt, carry, hang, bleed, skin, dismember, and display creatures from **Alex's Mobs** using **Butchery**'s tools and stations, as well as how server owners and modpack authors can configure compatibility profiles and recipes.
+Welcome to the documentation for **Alex's Butchery** (`0.2.3`, Minecraft 1.21.1, NeoForge). These guides explain how to hunt, carry, hang, bleed, skin, dismember, and display creatures from **Alex's Mobs** using **Butchery**'s tools and stations, as well as how server owners and modpack authors can configure compatibility profiles and recipes.
 
 ## For players
 
@@ -20,5 +20,5 @@ Read these roughly in order the first time; each page also works on its own as a
 |---|---|
 | [Commands](COMMANDS.md) | Operator diagnostic commands (`/alexsbutchery compat status`, `validate`, `explain <creature>`) |
 | [Configuration](CONFIGURATION.md) | Every option in `alexsbutchery-server.toml`, `alexsbutchery-client.toml`, and relevant `Butchery.toml` settings |
-| [Compatibility](COMPATIBILITY.md) | Butchery 5.2/5.3+, Farmer's Delight, Alex's Mobs Delight, Alex's Delight, Immersive Tanning, Carry On, JEI, Jade, Patchouli, and the official addon |
+| [Compatibility](COMPATIBILITY.md) | Butchery 5.3.1+, Raguto's Alex's Mobs 1.22.17, Farmer's Delight, cooking addons, Immersive Tanning, Carry On, JEI, Jade, Patchouli, and the official addon |
 | [Pack Authors](PACK_AUTHORS.md) | Compatibility profile schema v1, datapack overrides, inline JSON examples, loot tables, tags, recipes, advancement criteria, pose/presentation profiles, and upgrading |

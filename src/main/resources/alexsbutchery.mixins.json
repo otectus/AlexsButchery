@@ -2,8 +2,7 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.otectus.alexsbutchery.mixin",
-  "compatibilityLevel": "JAVA_17",
-  "refmap": "alexsbutchery.refmap.json",
+  "compatibilityLevel": "JAVA_21",
   "mixins": ["ServerCarcassUseMixin", "ServerCarcassBreakMixin", "TaxidermyResultMixin"],
   "injectors": {"defaultRequire": 1}
 }

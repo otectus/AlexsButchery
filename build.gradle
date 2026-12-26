@@ -1,28 +1,19 @@
-buildscript {
-    repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
-    dependencies { classpath 'org.spongepowered:mixingradle:0.7.38' }
-}
 plugins {
-    id 'eclipse'
-    id 'net.minecraftforge.gradle' version '6.0.54'
-}
-apply plugin: 'org.spongepowered.mixin'
-
-mixin {
-    add sourceSets.main, "${mod_id}.refmap.json"
-    config "${mod_id}.mixins.json"
-    config "${mod_id}.client.mixins.json"
-    config "${mod_id}.carryon.mixins.json"
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 version = mod_version
 group = mod_group
-base { archivesName = mod_archive }
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+base {
+    archivesName = "${mod_archive}-neoforge-${minecraft_version}"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
     main {
-        // Everything the mob table generates (loot tables, recipes, tags, lang, models) lives here; run `runData`.
         resources {
             srcDir 'src/generated/resources'
             exclude '.cache/**'
@@ -31,201 +22,216 @@ sourceSets {
     gameTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
-        // The documented datapack examples ride along under compat-examples/ (not data/, so they are never active) and
-        // are parsed by CompatRuleTests with the real profile parser.
         resources { srcDir 'docs' }
     }
-    // Test-only agent mod (alexsbutchery_smoketest): drives a dev client into a fresh flat world, stages carcasses
-    // and takes framebuffer screenshots, then quits. Used by runClient -PsmokeTest. Never shipped.
     smokeTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
 }
 
-// Optional-mod test profiles. Each flag puts the mod in every dev run; the GameTests and the smoke test fail when the
-// loaded mod set disagrees with the flags, so a missing jar can never turn a profile into a core-only pass.
+configurations {
+    gameTestImplementation.extendsFrom implementation
+    gameTestCompileOnly.extendsFrom compileOnly
+    gameTestRuntimeOnly.extendsFrom runtimeOnly
+    smokeTestImplementation.extendsFrom implementation
+    smokeTestCompileOnly.extendsFrom compileOnly
+    smokeTestRuntimeOnly.extendsFrom runtimeOnly
+}
+
 def withAlexsMobsDelight = project.hasProperty('withAlexsMobsDelight')
 def withAlexsDelight = project.hasProperty('withAlexsDelight')
 def withFarmersDelight = project.hasProperty('withFarmersDelight') || withAlexsMobsDelight || withAlexsDelight
 def withImmersiveTanning = project.hasProperty('withImmersiveTanning')
 def withOfficialAddon = project.hasProperty('withOfficialAddon')
 def withCarryOn = project.hasProperty('withCarryOn')
-def carryOnVersions = [
-    '2.1.2.7': carryon_2_1_2_7_modrinth_id,
-    '2.1.5': carryon_2_1_5_modrinth_id,
-    '2.1.6': carryon_2_1_6_modrinth_id
-]
 def withCarryOnValue = project.findProperty('withCarryOn')?.toString()?.trim()
 def requestedCarryOnVersion = (withCarryOnValue && withCarryOnValue != 'true') ? withCarryOnValue : carryon_version
+def carryOnLegacyJar = file(project.findProperty('carryon_legacy_jar')?.toString() ?: '/home/otectus/Projects/Mods/LocksReforged/neoforge-1.21.1/libs/carryon-neoforge-1.21.1-2.2.6.13.jar')
+def carryOnVersions = ['2.2.8': carryon_modrinth_id, '2.2.6.13': 'local-2.2.6.13', '2.2.6': 'local-2.2.6.13']
 if (withCarryOn && !carryOnVersions.containsKey(requestedCarryOnVersion)) {
-    throw new GradleException("Unsupported Carry On test version '${requestedCarryOnVersion}'; expected one of ${carryOnVersions.keySet()}")
+    throw new GradleException("Unsupported Carry On 1.21.1 test version '${requestedCarryOnVersion}'; expected one of ${carryOnVersions.keySet()}")
 }
 def selectedCarryOnModrinthId = carryOnVersions[requestedCarryOnVersion] ?: carryon_modrinth_id
+def expectedCarryOnDescriptorVersion = selectedCarryOnModrinthId == 'local-2.2.6.13' ? '2.2.6' : requestedCarryOnVersion
 def withJei = !project.hasProperty('withoutJei')
 def withJade = !project.hasProperty('withoutJade')
 def withPatchouli = !project.hasProperty('withoutPatchouli')
 def expectedMods = [farmersdelight: withFarmersDelight, alexsmobsdelight: withAlexsMobsDelight, alexsdelight: withAlexsDelight,
                     immersive_tanning: withImmersiveTanning, butchery_alexs_mobs: withOfficialAddon, jei: withJei, jade: withJade,
                     patchouli: withPatchouli, carryon: withCarryOn].collect { k, v -> "${k}=${v}" }.join(',')
-def officialAddonJar = file("libs/${official_addon_jar}.jar")
 
-minecraft {
-    mappings channel: 'official', version: minecraft_version
-    copyIdeResources = true
-    runs {
-        configureEach {
-            workingDirectory project.file('run')
-            property 'forge.logging.console.level', 'info'
-            property 'forge.enabledGameTestNamespaces', mod_id
-            // GameTests fail when this disagrees with the loaded mods, so the knife tests cannot silently skip.
-            property 'alexsbutchery.gametest.farmersDelight', withFarmersDelight.toString()
-            // The whole optional mod set of this run (mod=true|false), checked by a GameTest and the smoke test.
-            property 'alexsbutchery.test.expectedMods', expectedMods
-            property 'alexsbutchery.test.expectedCarryOnVersion', withCarryOn ? requestedCarryOnVersion : ''
-            // -PnativeProbe: also register the development probe of Butchery's own carcass handlers (NativeButcheryProbe),
-            // which writes run-gametest/native-butchery-probe-<version>.json.
-            property 'alexsbutchery.gametest.nativeProbe', project.hasProperty('nativeProbe').toString()
-            // Dependency mixins (Citadel, Alex's Mobs) ship SRG-named refmaps; remap them to the dev names.
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-            mods { alexsbutchery { source sourceSets.main } }
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+            if (!project.hasProperty('smokeTest')) sourceSet sourceSets.gameTest
         }
-        client {
-            if (project.hasProperty('smokeTest')) {
-                property 'alexsbutchery.smoketest.output', file('run/smoketest').absolutePath
-                property 'alexsbutchery.smoketest.hangingReview', project.hasProperty('hangingReview').toString()
-                property 'alexsbutchery.smoketest.geometryReview', (project.hasProperty('geometryReview') || project.hasProperty('geometryReload')).toString()
-                property 'alexsbutchery.smoketest.geometryReload', project.hasProperty('geometryReload').toString()
-                property 'alexsbutchery.smoketest.focusMob', project.findProperty('focusMob')?.toString() ?: ''
-                property 'alexsbutchery.smoketest.exportBounds', project.hasProperty('exportBounds').toString()
-                // -PperfBench[=label]: frame-time and targeting benchmark, run/smoketest/perf-<label>.json (PerfBench).
-                property 'alexsbutchery.smoketest.perfBench', project.hasProperty('perfBench').toString()
-                property 'alexsbutchery.smoketest.perfLabel', project.findProperty('perfBench') ?: 'run'
-                // -PsaveCompat=create (with an older build) / verify: old-save fixture, run/smoketest/save-compat*.json.
-                property 'alexsbutchery.smoketest.saveCompat', project.findProperty('saveCompat') ?: ''
-                // -PgroundReview=<label>: close-up ground-contact gallery, run/screenshots/ground_<label>_*.png.
-                property 'alexsbutchery.smoketest.groundReview', project.findProperty('groundReview') ?: ''
-                // -PremoteServer=host:port: interaction checks against a dedicated server, run/smoketest/remote-result.json.
-                property 'alexsbutchery.smoketest.remoteServer', project.findProperty('remoteServer') ?: ''
-                // -PcompatWorlds: two worlds with different compatibility settings in one process, compat-worlds-result.json.
-                property 'alexsbutchery.smoketest.compatWorlds', project.hasProperty('compatWorlds').toString()
-                // Presentation galleries. Carry review also requires -PwithCarryOn so the pinned carrier is loaded.
-                property 'alexsbutchery.smoketest.itemReview', project.hasProperty('itemReview').toString()
-                property 'alexsbutchery.smoketest.carryReview', project.hasProperty('carryReview').toString()
-                ['perfSeconds', 'perfWarmup', 'perfSamples'].each { name ->
-                    if (project.hasProperty(name)) property "alexsbutchery.smoketest.${name}", project.property(name)
-                }
-                mods { alexsbutchery_smoketest { source sourceSets.smokeTest } }
+        if (project.hasProperty('smokeTest')) {
+            alexsbutchery_smoketest {
+                sourceSet sourceSets.smokeTest
             }
         }
-        // A separate directory, so a dedicated server and a dev client (-PremoteServer) can run side by side.
+    }
+
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            systemProperty 'alexsbutchery.gametest.farmersDelight', withFarmersDelight.toString()
+            systemProperty 'alexsbutchery.test.expectedMods', expectedMods
+            systemProperty 'alexsbutchery.test.expectedCarryOnVersion', withCarryOn ? expectedCarryOnDescriptorVersion : ''
+            systemProperty 'alexsbutchery.gametest.nativeProbe', project.hasProperty('nativeProbe').toString()
+        }
+
+        client {
+            client()
+            gameDirectory = project.file('run')
+            if (project.hasProperty('smokeTest')) {
+                sourceSet = sourceSets.smokeTest
+                systemProperty 'alexsbutchery.smoketest.output', file('run/smoketest').absolutePath
+                systemProperty 'alexsbutchery.smoketest.hangingReview', project.hasProperty('hangingReview').toString()
+                systemProperty 'alexsbutchery.smoketest.geometryReview', (project.hasProperty('geometryReview') || project.hasProperty('geometryReload')).toString()
+                systemProperty 'alexsbutchery.smoketest.geometryReload', project.hasProperty('geometryReload').toString()
+                systemProperty 'alexsbutchery.smoketest.focusMob', project.findProperty('focusMob')?.toString() ?: ''
+                systemProperty 'alexsbutchery.smoketest.exportBounds', project.hasProperty('exportBounds').toString()
+                systemProperty 'alexsbutchery.smoketest.perfBench', project.hasProperty('perfBench').toString()
+                systemProperty 'alexsbutchery.smoketest.perfLabel', (project.findProperty('perfBench') ?: 'run').toString()
+                systemProperty 'alexsbutchery.smoketest.saveCompat', (project.findProperty('saveCompat') ?: '').toString()
+                systemProperty 'alexsbutchery.smoketest.groundReview', (project.findProperty('groundReview') ?: '').toString()
+                systemProperty 'alexsbutchery.smoketest.remoteServer', (project.findProperty('remoteServer') ?: '').toString()
+                systemProperty 'alexsbutchery.smoketest.compatWorlds', project.hasProperty('compatWorlds').toString()
+                systemProperty 'alexsbutchery.smoketest.itemReview', project.hasProperty('itemReview').toString()
+                systemProperty 'alexsbutchery.smoketest.carryReview', project.hasProperty('carryReview').toString()
+                ['perfSeconds', 'perfWarmup', 'perfSamples'].each { name ->
+                    if (project.hasProperty(name)) systemProperty "alexsbutchery.smoketest.${name}", project.property(name).toString()
+                }
+            }
+        }
+
         server {
-            workingDirectory project.file('run-server')
-            args '--nogui'
+            server()
+            gameDirectory = project.file('run-server')
+            programArgument '--nogui'
         }
+
         gameTestServer {
-            workingDirectory project.file('run-gametest')
-            mods { alexsbutchery { source sourceSets.gameTest } }
+            type = 'gameTestServer'
+            gameDirectory = project.file('run-gametest')
+            sourceSet = sourceSets.gameTest
         }
+
         data {
-            workingDirectory project.file('run-data')
-            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+            data()
+            gameDirectory = project.file('run-data')
+            programArguments.addAll '--mod', project.mod_id, '--all',
+                    '--output', file('src/generated/resources/').absolutePath,
+                    '--existing', file('src/main/resources/').absolutePath
         }
     }
 }
 
+neoForge.addModdingDependenciesTo(sourceSets.gameTest)
+neoForge.addModdingDependenciesTo(sourceSets.smokeTest)
+
 repositories {
+    flatDir { dirs 'libs' }
+    maven {
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'mezz.jei' }
+    }
     exclusiveContent {
-        forRepository {
-            maven {
-                name = 'Modrinth'
-                url = 'https://api.modrinth.com/maven'
-            }
-        }
-        forRepositories(fg.repository)
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
         filter { includeGroup 'maven.modrinth' }
     }
-    maven { url = 'https://maven.blamejared.com/' }
-    maven {
-        url = 'https://www.cursemaven.com'
-        content { includeGroup 'curse.maven' }
+    exclusiveContent {
+        forRepository { maven { name = 'CurseMaven'; url = 'https://cursemaven.com' } }
+        filter { includeGroup 'curse.maven' }
     }
-    // Butchery's jar lives in libs/ (All Rights Reserved, never bundled); flatDir lets ForgeGradle deobf-remap it,
-    // which fg.deobf cannot do for files(...) dependencies.
-    flatDir { dirs 'libs' }
 }
 
 def butcheryJar = file("libs/${butchery_artifact}-${butchery_jar_version}.jar")
+def tanningJar = file(immersive_tanning_jar)
 
 dependencies {
-    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-
-    // Hard dependencies. Butchery is declared only when its jar is present so a fresh clone fails with the
-    // explanatory compileJava guard below instead of Gradle's opaque resolution error.
     if (butcheryJar.exists()) {
-        implementation fg.deobf("blank:${butchery_artifact}:${butchery_jar_version}")
+        implementation "local:${butchery_artifact}:${butchery_jar_version}"
     }
-    implementation fg.deobf("maven.modrinth:alexs-mobs:${alexsmobs_modrinth_id}")
-    implementation fg.deobf("maven.modrinth:citadel:${citadel_modrinth_id}")
+    implementation("maven.modrinth:${alexsmobs_project_id}:${alexsmobs_modrinth_id}") { transitive = false }
+    implementation("maven.modrinth:${citadel_project_id}:${citadel_modrinth_id}") { transitive = false }
 
-    // Carry On is an optional client integration. Use the same selected Modrinth artifact on compileOnly and
-    // runtimeOnly so ForgeGradle's fg.deobf repository never sees two conflicting versions of maven.modrinth:carry-on.
-    compileOnly fg.deobf("maven.modrinth:carry-on:${selectedCarryOnModrinthId}")
-    compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_compile_version}"
-    if (withCarryOn) runtimeOnly fg.deobf("maven.modrinth:carry-on:${selectedCarryOnModrinthId}")
+    if (selectedCarryOnModrinthId == 'local-2.2.6.13') {
+        if (!carryOnLegacyJar.exists()) throw new GradleException("-PwithCarryOn=2.2.6.13 needs ${carryOnLegacyJar}")
+        compileOnly files(carryOnLegacyJar)
+        if (withCarryOn) runtimeOnly files(carryOnLegacyJar)
+    } else {
+        compileOnly("maven.modrinth:carry-on:${selectedCarryOnModrinthId}") { transitive = false }
+        if (withCarryOn) {
+            runtimeOnly("maven.modrinth:carry-on:${selectedCarryOnModrinthId}") { transitive = false }
+        }
+    }
 
-    // Jade finds compat/jade by annotation; Patchouli reads the guide pages we ship under Butchery's book. Both are
-    // optional at runtime and loaded in dev so the smoke test and GameTests exercise the integrations.
-    compileOnly fg.deobf("curse.maven:jade-324717:${jade_curse_file}")
-    if (withJade) runtimeOnly fg.deobf("curse.maven:jade-324717:${jade_curse_file}")
-    if (withPatchouli) runtimeOnly fg.deobf("maven.modrinth:patchouli:${patchouli_version}")
+    compileOnly "curse.maven:jade-324717:${jade_curse_file}"
+    if (withJade) runtimeOnly "curse.maven:jade-324717:${jade_curse_file}"
+    if (withPatchouli) runtimeOnly("maven.modrinth:patchouli:${patchouli_modrinth_id}") { transitive = false }
 
-    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
-    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
-    if (withJei) runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    if (withJei) runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
 
-    // -PwithFarmersDelight: Farmer's Delight in the dev runs, for the knife and cutting-board tests. Data-only in the mod.
     if (withFarmersDelight) {
-        runtimeOnly fg.deobf("maven.modrinth:farmers-delight:${farmersdelight_version}")
+        runtimeOnly("maven.modrinth:farmers-delight:${farmersdelight_modrinth_id}") { transitive = false }
     }
-    // The cooking addons and Immersive Tanning are never compiled against: profiles, recipes and tags name their items.
-    if (withAlexsMobsDelight) runtimeOnly fg.deobf("curse.maven:alexs-mobs-delight-${alexsmobsdelight_curse}")
-    if (withAlexsDelight) runtimeOnly fg.deobf("curse.maven:alexs-delight-${alexsdelight_curse}")
-    if (withImmersiveTanning) runtimeOnly fg.deobf("curse.maven:immersive-tanning-${immersive_tanning_curse}")
-    if (withOfficialAddon) {
-        if (!officialAddonJar.exists()) throw new GradleException("-PwithOfficialAddon needs ${officialAddonJar} (the official Butchery: Alex's Mobs addon).")
-        runtimeOnly fg.deobf("blank:${official_addon_jar.replaceFirst('-.*', '')}:${official_addon_jar.replaceFirst('^[^-]*-', '')}")
+    if (withImmersiveTanning) {
+        if (!tanningJar.exists()) throw new GradleException("-PwithImmersiveTanning needs ${tanningJar}")
+        runtimeOnly files(tanningJar)
     }
 }
 
 tasks.named('compileJava').configure {
     doFirst {
         if (!butcheryJar.exists()) {
-            throw new GradleException("Missing ${butcheryJar}: download Butchery (5.2 or later) for Forge 1.20.1 from CurseForge into libs/ (see README.md).")
+            throw new GradleException("Missing ${butcheryJar}: download Butchery 5.3.1+ for NeoForge 1.21.1 from CurseForge into libs/.")
         }
     }
 }
 
 tasks.named('processResources', ProcessResources).configure {
-    def properties = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version, mod_license: mod_license,
-                      mod_authors: mod_authors, minecraft_version_range: minecraft_version_range,
-                      forge_version_range: forge_version_range, loader_version_range: loader_version_range,
-                      butchery_version_range: butchery_version_range, alexsmobs_version_range: alexsmobs_version_range,
-                      citadel_version_range: citadel_version_range]
+    def properties = [
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_version            : mod_version,
+            mod_license            : mod_license,
+            mod_authors            : mod_authors,
+            minecraft_version_range: minecraft_version_range,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            butchery_version_range : butchery_version_range,
+            alexsmobs_version_range: alexsmobs_version_range,
+            citadel_version_range  : citadel_version_range,
+            jei_version_range      : jei_version_range,
+            jade_version_range     : jade_version_range
+    ]
     inputs.properties properties
-    filesMatching('META-INF/mods.toml') { expand properties }
+    filteringCharset = 'UTF-8'
+    filesMatching('META-INF/neoforge.mods.toml') { expand properties }
 }
 
 tasks.named('processSmokeTestResources', ProcessResources).configure {
-    inputs.properties mod_version: mod_version, mod_license: mod_license
-    filesMatching('META-INF/mods.toml') { expand mod_version: mod_version, mod_license: mod_license }
+    def properties = [mod_version: mod_version, mod_license: mod_license, loader_version_range: loader_version_range]
+    inputs.properties properties
+    filteringCharset = 'UTF-8'
+    filesMatching('META-INF/neoforge.mods.toml') { expand properties }
 }
 
-// Every GameTest run starts from a fresh world: saved item entities load after a test structure is cleared, so drops
-// from an earlier run of the same layout would otherwise land in a test's counting area. The server exits normally
-// whatever the outcome, so the task reads its summary and fails unless every registered test ran and passed.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
         delete file('run-gametest/world')
@@ -250,9 +256,14 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    options.compilerArgs.addAll(['-Xmaxerrs', '100000'])
 }
 
-// A client process may exit normally after a failed smoke assertion. Require this run's fresh result as well.
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 if (project.hasProperty('smokeTest') && !['perfBench', 'saveCompat', 'groundReview', 'remoteServer', 'compatWorlds'].any { project.hasProperty(it) }) {
     tasks.matching { it.name == 'runClient' }.configureEach {
         def result = file('run/smoketest/smoketest-result.json')
@@ -266,17 +277,13 @@ if (project.hasProperty('smokeTest') && !['perfBench', 'saveCompat', 'groundRevi
     }
 }
 
-// The posed anatomy export is written by the client smoke test (runClient -PsmokeTest -PexportBounds, then copied from
-// run/smoketest/), never by runData, and lives in src/main/resources so a data run cannot delete it. Packaging fails
-// when it is missing, empty or malformed, lacks a generated carcass form, or records other inputs than these sources:
-// the geometry revision, the pose profiles and the Alex's Mobs and Citadel versions on the classpath.
 def carcassBoundsFile = file('src/main/resources/data/alexsbutchery/carcass_bounds.json')
 def carcassBoundsRevision = file('src/main/java/com/otectus/alexsbutchery/block/CarcassBounds.java')
 def poseProfileDir = file('src/main/resources/assets/alexsbutchery/pose_profiles')
 def generatedBlockstates = file('src/generated/resources/assets/alexsbutchery/blockstates')
 tasks.register('checkCarcassBounds') {
     group = 'verification'
-    description = 'Fails unless carcass_bounds.json is present, complete and exported from the current sources.'
+    description = 'Fails unless carcass_bounds.json is present, complete and exported from the current 1.21.1 sources.'
     inputs.files(carcassBoundsFile, carcassBoundsRevision)
     inputs.files(fileTree(poseProfileDir)).withPropertyName('poseProfiles')
     inputs.files(fileTree(generatedBlockstates)).withPropertyName('blockstates')
@@ -286,7 +293,7 @@ tasks.register('checkCarcassBounds') {
     doLast {
         def fail = { String why ->
             throw new GradleException("${carcassBoundsFile}: ${why}. Export it with runClient -PsmokeTest -PexportBounds and copy "
-                    + "run/smoketest/carcass_bounds.json there (see CLAUDE.md).")
+                    + "run/smoketest/carcass_bounds.json there.")
         }
         if (!carcassBoundsFile.isFile()) fail('missing')
         if (carcassBoundsFile.length() == 0) fail('empty')
@@ -313,13 +320,11 @@ tasks.register('checkCarcassBounds') {
             for (File jar : classpath.files.findAll { it.name.endsWith('.jar') }) {
                 def zip = new java.util.zip.ZipFile(jar)
                 try {
-                    def entry = zip.getEntry('META-INF/mods.toml')
+                    def entry = zip.getEntry('META-INF/neoforge.mods.toml') ?: zip.getEntry('META-INF/mods.toml')
                     if (entry == null) continue
                     def toml = zip.getInputStream(entry).getText('UTF-8')
-                    def at = toml.indexOf("modId=\"${modId}\"")
-                    if (at < 0 || toml.lastIndexOf('[[mods]]', at) < 0 || toml.indexOf('[[dependencies', 0) in 0..<at) continue
-                    def found = (toml.substring(at) =~ /(?m)^\s*version\s*=\s*"([^"]+)"/)
-                    if (found.find()) { version = found.group(1); break }
+                    def matcher = (toml =~ /(?ms)\[\[mods\]\].*?modId\s*=\s*"${modId}".*?version\s*=\s*"([^"]+)"/)
+                    if (matcher.find()) { version = matcher.group(1); break }
                 } finally { zip.close() }
             }
             if (version == null) throw new GradleException("${modId} is not on the runtime classpath; cannot check carcass_bounds.json")
@@ -328,8 +333,6 @@ tasks.register('checkCarcassBounds') {
         def stale = expected.findAll { k, v -> recorded[k] != v }.collect { k, v -> "${k} ${recorded[k]} (sources: ${v})" }
         if (!stale.isEmpty()) fail("exported from other inputs: ${stale.join(', ')}")
 
-        // Every generated carcass form needs anatomy of its own; which appearance variants it has is the exporter's choice
-        // (a catfish is only ever size0-2), and a variant without an entry falls back to the form's default at runtime.
         def forms = json.keySet().findAll { it != '_inputs' }.collect { it.substring(0, it.lastIndexOf('/')) } as Set
         def missing = []
         generatedBlockstates.listFiles().findAll { it.name ==~ /.*_(carcass|skeleton)\.json/ }.sort { it.name }.each { stateFile ->
@@ -338,7 +341,6 @@ tasks.register('checkCarcassBounds') {
             def stages = variants.keySet().collect { key -> (key =~ /blockstate=(\d+)/).with { it.find() ? it.group(1) : null } }.findAll().unique()
             stages.each { stage -> if (!forms.contains("${block}/${stage}".toString())) missing << "${block}/${stage}" }
         }
-        // Heads and head mounts select by their drawn head too (forms "head" and "mount").
         generatedBlockstates.listFiles().findAll { it.name ==~ /.*_head(_mount)?\.json/ }.sort { it.name }.each { stateFile ->
             def block = stateFile.name - '.json'
             def form = "${block}/${block.endsWith('_head_mount') ? 'mount' : 'head'}".toString()
@@ -358,24 +360,20 @@ tasks.register('checkCarcassBounds') {
 tasks.named('jar') { dependsOn 'checkCarcassBounds' }
 tasks.named('check') { dependsOn 'checkCarcassBounds' }
 
-// The smoke-test agent as a reobfuscated jar, for tools/packtest/ultima_pack_test.py against the Ultima modpack. Never shipped.
 tasks.register('smokeTestJar', Jar) {
     archiveClassifier = 'smoketest'
     from sourceSets.smokeTest.output
     manifest.attributes('Implementation-Title': 'alexsbutchery_smoketest', 'Implementation-Version': mod_version)
 }
 
-reobf {
-    // The agent calls inherited Minecraft methods on our types, so reobf must see the main classes.
-    smokeTestJar { libraries.from(sourceSets.smokeTest.compileClasspath) }
-}
-
-tasks.named('smokeTestJar') { finalizedBy 'reobfSmokeTestJar' }
-
 tasks.named('jar', Jar).configure {
-    manifest.attributes('Specification-Title': mod_id, 'Specification-Vendor': mod_authors,
-                        'Specification-Version': '1', 'Implementation-Title': project.name,
-                        'Implementation-Version': mod_version, 'Implementation-Vendor': mod_authors,
-                        'MixinConfigs': "${mod_id}.mixins.json,${mod_id}.client.mixins.json,${mod_id}.carryon.mixins.json")
-    finalizedBy 'reobfJar'
+    manifest.attributes(
+            'Specification-Title'   : mod_id,
+            'Specification-Vendor'  : mod_authors,
+            'Specification-Version' : '1',
+            'Implementation-Title'  : project.name,
+            'Implementation-Version': mod_version,
+            'Implementation-Vendor' : mod_authors,
+            'MixinConfigs'          : "${mod_id}.mixins.json,${mod_id}.client.mixins.json,${mod_id}.carryon.mixins.json"
+    )
 }

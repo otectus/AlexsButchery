@@ -25,7 +25,7 @@ public record Drop(ResourceLocation item, int min, int max, float chance, @Nulla
     }
 
     public static Drop of(String item, int min, int max) {
-        return new Drop(new ResourceLocation(item), min, max, 1F);
+        return new Drop(ResourceLocation.parse(item), min, max, 1F);
     }
 
     public static Drop of(String item, int count) {
@@ -33,7 +33,7 @@ public record Drop(ResourceLocation item, int min, int max, float chance, @Nulla
     }
 
     public static Drop chance(String item, int min, int max, float chance) {
-        return new Drop(new ResourceLocation(item), min, max, chance);
+        return new Drop(ResourceLocation.parse(item), min, max, chance);
     }
 
     /** This drop as part of the named product group. */

@@ -15,8 +15,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 import org.jetbrains.annotations.Nullable;
 
 /** Loaded-column search and transactional block creation shared by every block-at-death species. */
@@ -67,7 +67,7 @@ public final class CarcassPlacement {
         carcass.setMobData(mobData);
 
         // The real killer remains the actor seen by protection mods; no fabricated privileged player is introduced.
-        if (ForgeEventFactory.onBlockPlace(actor, original, Direction.UP)) {
+        if (EventHooks.onBlockPlace(actor, original, Direction.UP)) {
             restoreIfOurs(level, pos, placedState, carcass, original);
             return Result.failed(pos, Failure.PROTECTED);
         }
@@ -78,10 +78,6 @@ public final class CarcassPlacement {
         return Result.success(pos);
     }
 
-    /**
-     * Lowest replaceable space in the same loaded column. The scan is bounded by build height and never obtains a chunk,
-     * so a death cannot force-load terrain. Partial supports (slabs, paths, soul sand, carpet and deep snow) remain intact.
-     */
     @Nullable
     public static BlockPos restingPlace(ServerLevel level, BlockPos start) {
         BlockPos pos = start;
@@ -112,7 +108,7 @@ public final class CarcassPlacement {
         boolean wasRestoring = level.restoringBlockSnapshots;
         level.restoringBlockSnapshots = true;
         try {
-            original.restore(true, false);
+            original.restore(Block.UPDATE_CLIENTS);
         } finally {
             level.restoringBlockSnapshots = wasRestoring;
         }

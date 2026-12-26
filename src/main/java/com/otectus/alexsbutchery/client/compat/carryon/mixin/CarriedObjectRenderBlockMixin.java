@@ -17,31 +17,39 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import tschipp.carryon.client.render.CarriedObjectRender;
 
-/** Exact Carry On 2.1.5 / 2.1.6 hooks, where third-person block drawing invokes {@code CarryRenderHelper#renderBlock}. */
+/**
+ * Carry On 2.2.8+ visual adapter: {@code CarriedObjectRender#drawThirdPerson(float, org.joml.Matrix4f)} delegates
+ * block drawing through {@code CarryRenderHelper.renderBlock(BlockState, ItemStack, PoseStack, MultiBufferSource, int, BakedModel)}.
+ * Gated before Mixin application by {@code CarryOnGate}.
+ */
 @Mixin(value = CarriedObjectRender.class, remap = false)
 public abstract class CarriedObjectRenderBlockMixin {
-    @Inject(method = "drawFirstPersonBlock", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void alexsbutchery$renderFirstPerson(Player player, MultiBufferSource buffers, PoseStack pose,
-                                                       int light, BlockState state, CallbackInfo ci) {
-        if (CarryOnCarcassRenderer.renderFirstPerson(player, buffers, pose, light)) ci.cancel();
+    @Inject(method = "drawFirstPersonBlock", at = @At("HEAD"), cancellable = true)
+    private static void alexsbutchery$firstPerson(Player player, MultiBufferSource buffers, PoseStack pose,
+                                                  int light, BlockState state, CallbackInfo callback) {
+        if (CarryOnCarcassRenderer.renderFirstPerson(player, buffers, pose, light)) callback.cancel();
     }
 
-    @WrapOperation(method = "drawThirdPerson",
-            at = @At(value = "INVOKE", target = "Ltschipp/carryon/client/render/CarryRenderHelper;applyBlockTransformations(Lnet/minecraft/world/entity/player/Player;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/world/level/block/Block;)V", remap = false),
-            remap = false)
-    private static void alexsbutchery$applyThirdPerson(Player player, float partialTick, PoseStack pose, Block block,
-                                                       Operation<Void> original) {
+    @WrapOperation(method = "drawThirdPerson", at = @At(value = "INVOKE",
+            target = "Ltschipp/carryon/client/render/CarryRenderHelper;applyBlockTransformations("
+                    + "Lnet/minecraft/world/entity/player/Player;FLcom/mojang/blaze3d/vertex/PoseStack;"
+                    + "Lnet/minecraft/world/level/block/Block;)V"))
+    private static void alexsbutchery$thirdPersonTransform(Player player, float partialTick, PoseStack pose,
+                                                           Block block, Operation<Void> original) {
         if (!CarryOnCarcassRenderer.applyThirdPersonTransform(player, partialTick, pose, block)) {
             original.call(player, partialTick, pose, block);
         }
     }
 
-    @WrapOperation(method = "drawThirdPerson",
-            at = @At(value = "INVOKE", target = "Ltschipp/carryon/client/render/CarryRenderHelper;renderBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/client/resources/model/BakedModel;)V", remap = false),
-            remap = false)
-    private static void alexsbutchery$renderThirdPerson(BlockState state, ItemStack stack, PoseStack pose,
-                                                        MultiBufferSource buffers, int light, BakedModel model,
-                                                        Operation<Void> original, @Local Player player) {
+    @WrapOperation(method = "drawThirdPerson", at = @At(value = "INVOKE",
+            target = "Ltschipp/carryon/client/render/CarryRenderHelper;renderBlock("
+                    + "Lnet/minecraft/world/level/block/state/BlockState;"
+                    + "Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;"
+                    + "Lnet/minecraft/client/renderer/MultiBufferSource;I"
+                    + "Lnet/minecraft/client/resources/model/BakedModel;)V"))
+    private static void alexsbutchery$thirdPersonDraw(BlockState state, ItemStack stack, PoseStack pose,
+                                                      MultiBufferSource buffers, int light, BakedModel model,
+                                                      Operation<Void> original, @Local Player player) {
         if (!CarryOnCarcassRenderer.renderThirdPerson(player, buffers, pose, light)) {
             original.call(state, stack, pose, buffers, light, model);
         }

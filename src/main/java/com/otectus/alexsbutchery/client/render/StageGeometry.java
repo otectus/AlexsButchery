@@ -110,7 +110,7 @@ public final class StageGeometry {
                 // Keratin and teeth keep their own appearance when surrounding skin/flesh is removed.
                 mesh.forEach((box, part) -> box.cubeList = part.hard() ? saved.get(box) : ObjectList.of());
                 shape.model().renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(shape.texture())),
-                        light, OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F);
+                        light, OverlayTexture.NO_OVERLAY);
             }
         } finally {
             saved.forEach((box, cubes) -> box.cubeList = cubes);
@@ -119,7 +119,7 @@ public final class StageGeometry {
 
     private static void draw(CarcassModels.Shape shape, StageTextures.Look look, PoseStack pose, MultiBufferSource buffers, int light) {
         shape.model().renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(StageTextures.material(look))),
-                light, OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F);
+                light, OverlayTexture.NO_OVERLAY);
     }
 
     private record Bounds(float x, float y, float z, float w, float h, float d) {

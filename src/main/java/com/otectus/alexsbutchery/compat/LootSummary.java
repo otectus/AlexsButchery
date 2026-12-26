@@ -3,14 +3,16 @@ package com.otectus.alexsbutchery.compat;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.compat.profile.CountRange;
 import com.otectus.alexsbutchery.compat.profile.GroupSpec;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.storage.loot.LootDataManager;
-import net.minecraft.world.level.storage.loot.LootDataType;
+import net.minecraft.server.ReloadableServerRegistries;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,18 +20,15 @@ import java.util.function.Function;
 
 /**
  * Describes a loaded stage table for clients without rolling it: the table is serialised back to JSON and read
- * structurally. Pools of one item entry with constant or uniform {@code set_count} and {@code random_chance} conditions
- * are described exactly; {@code compat_yield} entries are described through the server's resolved rules. Anything else a
- * pack wrote (weights, nested tables, other functions or conditions) marks the stage custom: the client labels it as
- * server-defined instead of promising a fixed result. Never consumes randomness, spawns items or grants loot.
+ * structurally.
  */
 final class LootSummary {
     record Summary(List<CompatView.OutputView> outputs, boolean custom) {}
 
-    private final LootDataManager loot;
+    private final ReloadableServerRegistries.Holder loot;
     private final Function<CompatState.Key, CompatState.Resolution> resolutions;
 
-    LootSummary(LootDataManager loot, Function<CompatState.Key, CompatState.Resolution> resolutions) {
+    LootSummary(ReloadableServerRegistries.Holder loot, Function<CompatState.Key, CompatState.Resolution> resolutions) {
         this.loot = loot;
         this.resolutions = resolutions;
     }
@@ -39,11 +38,12 @@ final class LootSummary {
     }
 
     private Summary table(ResourceLocation id, int depth) {
-        LootTable table = loot.getLootTable(id);
+        LootTable table = loot.getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
         if (table == LootTable.EMPTY || depth > 4) return new Summary(List.of(), table != LootTable.EMPTY);
         JsonElement json;
         try {
-            json = LootDataType.TABLE.parser().toJsonTree(table);
+            json = LootTable.DIRECT_CODEC.encodeStart(loot.get().createSerializationContext(JsonOps.INSTANCE), table)
+                    .getOrThrow(IllegalStateException::new);
         } catch (RuntimeException e) {
             AlexsButchery.LOGGER.debug("Cannot describe loot table {}", id, e);
             return new Summary(List.of(), true);
@@ -81,7 +81,7 @@ final class LootSummary {
                     case "minecraft:item" -> {
                         int[] range = {1, 1};
                         for (JsonElement function : array(entry, "functions")) if (!setCount(function, range) && !lookOnly(function)) custom = true;
-                        outputs.add(new CompatView.OutputView(List.of(new ResourceLocation(entry.get("name").getAsString())), range[0], range[1],
+                        outputs.add(new CompatView.OutputView(List.of(ResourceLocation.parse(entry.get("name").getAsString())), range[0], range[1],
                                 chance, ProviderNames.NATIVE, needs, false, null));
                     }
                     case "alexsbutchery:compat_yield" -> {
@@ -98,24 +98,18 @@ final class LootSummary {
         return new Summary(outputs, custom);
     }
 
-    /**
-     * A {@code compat_yield} entry as {@link CompatYieldEntry} rolls it: each provider of the chain in order, a
-     * variant-chosen one only for the carcasses whose saved variant it maps (the rest fall through to the next link), up to
-     * the first that always answers; the native group last, for carcasses no provider answered. Every link is an output
-     * of its own, with its own counts and provider; a later link is marked {@code otherwise}.
-     */
     private Summary compatYield(JsonObject entry, float chance, int depth) {
         String group = entry.get("group").getAsString();
-        CompatState.Key key = new CompatState.Key(new ResourceLocation(entry.get("entity").getAsString()), group, entry.get("stage").getAsString());
-        Summary fallback = table(new ResourceLocation(entry.get("fallback").getAsString()), depth + 1);
+        CompatState.Key key = new CompatState.Key(ResourceLocation.parse(entry.get("entity").getAsString()), group, entry.get("stage").getAsString());
+        Summary fallback = table(ResourceLocation.parse(entry.get("fallback").getAsString()), depth + 1);
         CompatState.Resolution resolution = resolutions.apply(key);
         List<CompatView.OutputView> out = new ArrayList<>();
         boolean after = false;
         for (CompatState.Choice choice : resolution.chain()) {
             if (!(choice instanceof CompatState.Provided p)) break;
             List<ResourceLocation> items = new ArrayList<>();
-            if (p.item() != null) items.add(ForgeRegistries.ITEMS.getKey(p.item()));
-            else p.variantItems().values().forEach(i -> items.add(ForgeRegistries.ITEMS.getKey(i)));
+            if (p.item() != null) items.add(BuiltInRegistries.ITEM.getKey(p.item()));
+            else p.variantItems().values().forEach(i -> items.add(BuiltInRegistries.ITEM.getKey(i)));
             int min, max;
             float c = chance;
             if (p.spec().countMode() == GroupSpec.CountMode.NATIVE_GROUP) {
@@ -131,7 +125,6 @@ final class LootSummary {
                 c *= range.chance();
             }
             if (max > 0) out.add(new CompatView.OutputView(items, min, max, c, p.provider(), p.conditional() ? p.spec().variants().nbt() : null, after, group));
-            // A provider that answers every carcass ends the chain: nothing after it is ever rolled.
             if (!p.conditional()) return new Summary(out, fallback.custom());
             after = true;
         }
@@ -141,12 +134,6 @@ final class LootSummary {
 
     private record Total(int min, int max, float chance) {}
 
-    /**
-     * The native group's total count, as {@code native_group} gives it for one roll: independent pools, each with its own
-     * chance. It is non-zero unless every uncertain pool misses (1 - the product of the misses); its smallest non-zero
-     * total is the certain pools' minimum (or, with none certain, the smallest single pool's); its largest is every
-     * pool's maximum together, capped as the entry caps any emission.
-     */
     private static Total total(List<CompatView.OutputView> pools) {
         if (pools.isEmpty()) return new Total(0, 0, 1F);
         int certainMin = 0, max = 0, smallest = Integer.MAX_VALUE;
@@ -172,8 +159,6 @@ final class LootSummary {
         for (CompatView.OutputView o : outputs) out.add(o.withChance(o.chance() * chance));
         return out;
     }
-
-    // ---- JSON helpers ------------------------------------------------------------------------------------------------
 
     private static String type(JsonObject o) {
         String type = o.has("type") ? o.get("type").getAsString() : "";
@@ -202,31 +187,42 @@ final class LootSummary {
         return value.isJsonObject() && "minecraft:constant".equals(type(value.getAsJsonObject())) && value.getAsJsonObject().get("value").getAsDouble() == 0.0;
     }
 
-    /** The snapshot key of an {@code alexsbutchery:mob_data} condition (a part only creatures that have it give), or null. */
     private static String mobData(JsonElement condition) {
         if (!condition.isJsonObject()) return null;
         JsonObject o = condition.getAsJsonObject();
         return "alexsbutchery:mob_data".equals(o.has("condition") ? o.get("condition").getAsString() : "") && o.has("key") ? o.get("key").getAsString() : null;
     }
 
-    /** The chance of a plain {@code random_chance} condition, or null for any other condition. */
     private static Float randomChance(JsonElement condition) {
         if (!condition.isJsonObject()) return null;
         JsonObject o = condition.getAsJsonObject();
         String type = o.has("condition") ? o.get("condition").getAsString() : "";
         if (!type.equals("minecraft:random_chance") && !type.equals("random_chance")) return null;
-        return o.get("chance").getAsFloat();
+        JsonElement chance = o.get("chance");
+        if (chance != null && chance.isJsonPrimitive() && chance.getAsJsonPrimitive().isNumber()) {
+            return chance.getAsFloat();
+        }
+        if (chance != null && chance.isJsonObject()) {
+            JsonObject c = chance.getAsJsonObject();
+            if ("minecraft:constant".equals(type(c)) && c.has("value") && c.get("value").isJsonPrimitive()) {
+                return c.get("value").getAsFloat();
+            }
+        }
+        return null;
     }
 
-    /** A head's {@code copy_nbt} of the carcass's {@code MobData}: it changes neither the item nor the count. */
+    /** A head's appearance copy of the carcass's {@code MobData}: it changes neither the item nor the count. */
     private static boolean lookOnly(JsonElement function) {
         if (!function.isJsonObject()) return false;
         JsonObject o = function.getAsJsonObject();
         String name = o.has("function") ? o.get("function").getAsString() : "";
-        return (name.equals("minecraft:copy_nbt") || name.equals("copy_nbt")) && !(o.has("conditions") && o.getAsJsonArray("conditions").size() > 0);
+        boolean copy = name.equals("alexsbutchery:copy_carcass_data")
+                || name.equals("minecraft:copy_custom_data") || name.equals("copy_custom_data")
+                || name.equals("minecraft:copy_components") || name.equals("copy_components")
+                || name.equals("minecraft:copy_nbt") || name.equals("copy_nbt");
+        return copy && !(o.has("conditions") && o.getAsJsonArray("conditions").size() > 0);
     }
 
-    /** Reads a {@code set_count} into range; false for any other function or count provider. */
     private static boolean setCount(JsonElement function, int[] range) {
         if (!function.isJsonObject()) return false;
         JsonObject o = function.getAsJsonObject();

@@ -17,13 +17,13 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.GameRules;
@@ -35,11 +35,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +54,7 @@ import java.util.Map;
  * catfish sizes and multipart bodies, and a gallery cell per mob (lying, hanging, head), takes framebuffer
  * screenshots, writes {@code smoketest-result.json} and quits. Screenshots land in {@code run/screenshots/smoketest_*.png}.
  */
-@Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
 public final class ClientSmokeTest {
     private static final String OUTPUT = System.getProperty(SmokeTestAgent.OUTPUT_PROPERTY);
     private static final boolean HANGING_REVIEW = Boolean.getBoolean("alexsbutchery.smoketest.hangingReview");
@@ -86,10 +86,10 @@ public final class ClientSmokeTest {
     private record Shot(String name, double dx, double dz, float yaw, float pitch, double dy) {}
 
     @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent event) {
+    public static void onTick(ClientTickEvent.Post event) {
         // The benchmark, old-save and dedicated-server modes drive the client themselves.
         if (OUTPUT == null || finished || PerfBench.ENABLED || SaveCompatCreate.ENABLED || !GroundReview.LABEL.isEmpty() || !RemoteChecks.SERVER.isEmpty()
-                || CompatWorldChecks.ENABLED || event.phase != TickEvent.Phase.END) return;
+                || CompatWorldChecks.ENABLED) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             if (mc.player == null || mc.level == null) {
@@ -191,7 +191,7 @@ public final class ClientSmokeTest {
                             mc.getSingleplayerServer().getPlayerList().getPlayers().get(0).setGameMode(GameType.SURVIVAL));
                     if (phase == 6) {
                         mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
-                        if (net.minecraftforge.fml.ModList.get().isLoaded("jei")) JeiProbe.filter("carcass");
+                        if (ModList.get().isLoaded("jei")) JeiProbe.filter("carcass");
                     }
                     if (phase == 12) {
                         checks.put("item_actual_inventory_screen", mc.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen);
@@ -322,7 +322,7 @@ public final class ClientSmokeTest {
                 var saved = com.google.gson.JsonParser.parseString(Files.readString(Path.of(OUTPUT, "geometry-save.json"))).getAsJsonObject();
                 geometryWorld = saved.get("world").getAsString();
                 base = new BlockPos(saved.get("x").getAsInt(), saved.get("y").getAsInt(), saved.get("z").getAsInt());
-                mc.createWorldOpenFlows().loadLevel(mc.screen, geometryWorld);
+                mc.createWorldOpenFlows().openWorld(geometryWorld, () -> mc.setScreen(new TitleScreen()));
                 return;
             } catch (IOException e) { throw new IllegalStateException(e); }
         }
@@ -331,7 +331,8 @@ public final class ClientSmokeTest {
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, new GameRules(),
                 WorldDataConfiguration.DEFAULT);
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(20260924L, false, false),
-                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
+                access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                mc.screen);
     }
 
     private static void stageGeometryReview(Minecraft mc) {
@@ -509,7 +510,7 @@ public final class ClientSmokeTest {
                 level.setBlockAndUpdate(base.offset(x, -1, z), Blocks.SPRUCE_PLANKS.defaultBlockState());
                 for (int y = 0; y <= 6; y++) level.setBlockAndUpdate(base.offset(x, y, z), Blocks.AIR.defaultBlockState());
             }
-            Block hook = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("butchery:hook"));
+            Block hook = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("butchery", "hook"));
             checks.put("butchery_hook_present", hook != null && hook != Blocks.AIR);
             MobDef kangaroo = MobDefs.byId("kangaroo");
             MobDef roadrunner = MobDefs.byId("roadrunner");
@@ -549,7 +550,7 @@ public final class ClientSmokeTest {
             stageAssetReview(level);
             stageHangingReview(level);
             // A live kangaroo for scale and texture comparison.
-            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(kangaroo.entity());
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(kangaroo.entity());
             if (type != null && type.create(level) instanceof Mob mob) {
                 mob.setNoAi(true);
                 mob.moveTo(base.getX() + 8.5, base.getY(), base.getZ() - 1.5, 0F, 0F);
@@ -640,7 +641,7 @@ public final class ClientSmokeTest {
                 // Long bodies hang from a hook five blocks up.
                 hang(level, hook, base.offset(cx + 4, chain ? 5 : 2, cz), hanging);
             }
-            EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(def.entity());
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(def.entity());
             float size = type == null ? 1F : Math.max(type.getWidth(), type.getHeight());
             if ((def.mount() == com.otectus.alexsbutchery.def.MountSize.LARGE) || com.otectus.alexsbutchery.client.pose.PoseProfiles.get(def).segments != null) size = Math.max(size, 4F);
             double distance = 3.0 + size * 1.0;
@@ -681,7 +682,7 @@ public final class ClientSmokeTest {
             int z = 410 + variant * 5;
             for (int x = -3; x < 13; x++) for (int dz = -2; dz <= 3; dz++)
                 level.setBlockAndUpdate(base.offset(x, -1, z + dz), Blocks.SPRUCE_PLANKS.defaultBlockState());
-            var turtle = (com.github.alexthe666.alexsmobs.entity.EntityTerrapin) ForgeRegistries.ENTITY_TYPES.getValue(def.entity()).create(level);
+            var turtle = (com.github.alexthe666.alexsmobs.entity.EntityTerrapin) BuiltInRegistries.ENTITY_TYPE.get(def.entity()).create(level);
             CompoundTag data = AssetChecks.turtle(turtle, variant);
             turtle.setNoAi(true);
             turtle.moveTo(base.getX() + 0.5, base.getY(), base.getZ() + z + 0.5, 90F, 0F);
@@ -811,7 +812,7 @@ public final class ClientSmokeTest {
         patchouliCheck();
         // In a pack with Farmer's Delight, the conditional cutting board recipes load.
         IntegratedServer server = mc.getSingleplayerServer();
-        if (server != null && net.minecraftforge.fml.ModList.get().isLoaded("farmersdelight")) {
+        if (server != null && ModList.get().isLoaded("farmersdelight")) {
             long cutting = server.getRecipeManager().getRecipeIds()
                     .filter(id -> id.getNamespace().equals(AlexsButchery.MOD_ID) && id.getPath().startsWith("farmersdelight/cutting/")).count();
             checks.put("fd_cutting_recipes", cutting);
@@ -822,12 +823,12 @@ public final class ClientSmokeTest {
 
     /** With Patchouli in the dev runtime, Butchery's guide must list our category and pages. */
     private static void patchouliCheck() {
-        if (!net.minecraftforge.fml.ModList.get().isLoaded("patchouli")) return;
+        if (!ModList.get().isLoaded("patchouli")) return;
         try {
             Class<?> registry = Class.forName("vazkii.patchouli.common.book.BookRegistry");
             Object instance = registry.getField("INSTANCE").get(null);
             Map<?, ?> books = (Map<?, ?>) registry.getField("books").get(instance);
-            Object book = books.get(new ResourceLocation("butchery", "butchers_guide"));
+            Object book = books.get(ResourceLocation.fromNamespaceAndPath("butchery", "butchers_guide"));
             if (book == null) {
                 checks.put("patchouli_guide_found", false);
                 return;
@@ -836,7 +837,7 @@ public final class ClientSmokeTest {
             Map<?, ?> categories = (Map<?, ?>) contents.getClass().getField("categories").get(contents);
             Map<?, ?> entries = (Map<?, ?>) contents.getClass().getField("entries").get(contents);
             long ours = entries.keySet().stream().filter(id -> id.toString().startsWith("butchery:alexsbutchery/")).count();
-            checks.put("patchouli_category_loaded", categories.containsKey(new ResourceLocation("butchery", "alexsbutchery")));
+            checks.put("patchouli_category_loaded", categories.containsKey(ResourceLocation.fromNamespaceAndPath("butchery", "alexsbutchery")));
             checks.put("patchouli_entries", ours);
             checks.put("patchouli_entries_loaded", ours >= 10);
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -900,7 +901,7 @@ public final class ClientSmokeTest {
                 reviewPlayer.getInventory().setItem(9 + i, ItemPresentationChecks.stack(icons[i], new CompoundTag()));
             for (int x = -20; x <= 20; x++) for (int z = -5; z <= 16; z++)
                 level.setBlockAndUpdate(base.offset(x, -1, z), ((x + z) % 2 == 0 ? Blocks.WHITE_CONCRETE : Blocks.LIGHT_GRAY_CONCRETE).defaultBlockState());
-            var donkey = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("butchery", "donkey_carcass"));
+            var donkey = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("butchery", "donkey_carcass"));
             Block[] blocks = {donkey, ModBlocks.of(MobDefs.byId("moose")).carcass().get(), ModBlocks.of(MobDefs.byId("elephant")).carcass().get()};
             for (int i = 0; i < blocks.length; i++) {
                 int x = (i - 1) * 12;

@@ -10,8 +10,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,11 +36,10 @@ public final class CarcassShapeTests {
         for (int i = 0; i < 2000; i++) {
             Vec3 eye = new Vec3(random.nextDouble() * 10 - 5, random.nextDouble() * 6 - 2, random.nextDouble() * 8 - 3)
                     .add(Vec3.atLowerCornerOf(offset));
-            Vec3 end = i % 7 == 0 ? eye.add(random.nextInt(3) - 1, 0, 0) // axis-parallel rays
+            Vec3 end = i % 7 == 0 ? eye.add(random.nextInt(3) - 1, 0, 0)
                     : new Vec3(random.nextDouble() * 8 - 4, random.nextDouble() * 5 - 2, random.nextDouble() * 8 - 3).add(Vec3.atLowerCornerOf(offset));
             h.assertTrue(sameHit(vanilla.clip(eye, end, offset), shape.clip(eye, end, offset)), "ray parity " + i);
         }
-        // Rays along faces and edges, from inside, and starting exactly on a surface.
         for (Vec3[] ray : new Vec3[][]{{new Vec3(-4, .5, 0), new Vec3(4, .5, 0)}, {new Vec3(0, -.25, -3), new Vec3(0, -.25, 3)},
                 {new Vec3(2, 1, 0), new Vec3(2, 1, 4)}, {new Vec3(0, 0, 0), new Vec3(4, 0, 0)}, {new Vec3(2, .5, 1), new Vec3(-4, .5, 1)}}) {
             Vec3 eye = ray[0].add(Vec3.atLowerCornerOf(offset)), end = ray[1].add(Vec3.atLowerCornerOf(offset));
@@ -74,7 +73,6 @@ public final class CarcassShapeTests {
                 h.assertTrue(BOXES.stream().noneMatch(b -> openContains(b, p)), "outline point not buried inside " + p);
             }
         }
-        // Every exposed corner of the anatomy is drawn.
         for (AABB b : BOXES) for (int i = 0; i < 8; i++) {
             Vec3 corner = new Vec3((i & 1) == 0 ? b.minX : b.maxX, (i & 2) == 0 ? b.minY : b.maxY, (i & 4) == 0 ? b.minZ : b.maxZ);
             if (BOXES.stream().anyMatch(o -> openContains(o, corner))) continue;

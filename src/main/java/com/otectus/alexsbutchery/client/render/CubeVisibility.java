@@ -71,7 +71,7 @@ final class CubeVisibility {
             for (Object quad : cube.quads) for (Object vertex : (Object[]) QUAD_VERTICES.get(quad)) {
                 var point = new org.joml.Vector3f((org.joml.Vector3f) POSITION.get(vertex)).div(16F);
                 pose.last().pose().transformPosition(point);
-                mesh.vertex(point.x, point.y, point.z);
+                mesh.addVertex(point.x, point.y, point.z);
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Cannot read Citadel vertices", e);

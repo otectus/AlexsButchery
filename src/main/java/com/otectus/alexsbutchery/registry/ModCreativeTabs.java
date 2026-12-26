@@ -4,21 +4,21 @@ import com.otectus.alexsbutchery.AlexsButchery;
 import com.otectus.alexsbutchery.compat.CompatView;
 import com.otectus.alexsbutchery.def.ItemDefs;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 
 /**
  * Our items live in Butchery's own creative tabs, where players already look for carcasses and trophies. A meat, shell
  * or trophy that no creature yields on the connected server (every source replaced by a cooking addon's item) is left
  * out of the tabs; it stays registered, and existing stacks keep their recipes and stay findable in JEI.
  */
-@Mod.EventBusSubscriber(modid = AlexsButchery.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = AlexsButchery.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 public final class ModCreativeTabs {
-    private static final ResourceLocation BUTCHERY_CARCASSES = new ResourceLocation("butchery", "butcherycarcasses");
-    private static final ResourceLocation BUTCHERY_BLOCKS = new ResourceLocation("butchery", "butchery_blocks");
-    private static final ResourceLocation BUTCHERY_FOOD = new ResourceLocation("butchery", "butchery_food");
-    private static final ResourceLocation BUTCHERY_ITEMS = new ResourceLocation("butchery", "butchery_items");
+    private static final ResourceLocation BUTCHERY_CARCASSES = ResourceLocation.fromNamespaceAndPath("butchery", "butcherycarcasses");
+    private static final ResourceLocation BUTCHERY_BLOCKS = ResourceLocation.fromNamespaceAndPath("butchery", "butchery_blocks");
+    private static final ResourceLocation BUTCHERY_FOOD = ResourceLocation.fromNamespaceAndPath("butchery", "butchery_food");
+    private static final ResourceLocation BUTCHERY_ITEMS = ResourceLocation.fromNamespaceAndPath("butchery", "butchery_items");
 
     @SubscribeEvent
     public static void onBuildTabs(BuildCreativeModeTabContentsEvent event) {

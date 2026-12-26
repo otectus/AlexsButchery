@@ -8,18 +8,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Preserve vanilla mining time, tools, Forge protection events, drops and block-change acknowledgements. */
+/** Preserve vanilla mining time, tools, NeoForge protection events, drops and block-change acknowledgements. */
 @Mixin(ServerPlayerGameMode.class)
 abstract class ServerCarcassBreakMixin {
     @Redirect(method = "handleBlockBreakAction", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerPlayer;canReach(Lnet/minecraft/core/BlockPos;D)Z", remap = false))
+            target = "Lnet/minecraft/server/level/ServerPlayer;canInteractWithBlock(Lnet/minecraft/core/BlockPos;D)Z"))
     private boolean alexsbutchery$reach(ServerPlayer player, BlockPos pos, double padding) {
-        return CarcassTargeting.isSelectable(player.level(), pos) ? CarcassTargeting.canReach(player, pos) : player.canReach(pos, padding);
-    }
-
-    @Redirect(method = "handleBlockBreakAction", require = 0, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/server/level/ServerPlayer;canReachRaw(Lnet/minecraft/core/BlockPos;D)Z", remap = false))
-    private boolean alexsbutchery$rawReach(ServerPlayer player, BlockPos pos, double padding) {
-        return CarcassTargeting.isSelectable(player.level(), pos) ? CarcassTargeting.canReach(player, pos) : player.canReachRaw(pos, padding);
+        return CarcassTargeting.isSelectable(player.level(), pos) ? CarcassTargeting.canReach(player, pos) : player.canInteractWithBlock(pos, padding);
     }
 }

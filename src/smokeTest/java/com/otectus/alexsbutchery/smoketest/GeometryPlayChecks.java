@@ -7,13 +7,12 @@ import com.otectus.alexsbutchery.def.MobDefs;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Comparator;
 import java.util.Map;
@@ -54,7 +53,7 @@ final class GeometryPlayChecks {
             String tool = !breaking && actions.get(stageIndex).needsKnife() ? "iron_skinning_knife" : "iron_cleaver";
             player.getInventory().selected = 0;
             player.setItemInHand(InteractionHand.MAIN_HAND, breaking ? ItemStack.EMPTY
-                    : new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation("butchery", tool))));
+                    : new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("butchery", tool))));
         });
         if (phase == 10) {
             mc.gameRenderer.pick(1);

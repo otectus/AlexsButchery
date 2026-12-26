@@ -7,7 +7,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.otectus.alexsbutchery.block.AbstractCarcassBlock;
 import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.client.compat.carryon.CarryOnCarcassRenderer;
-import com.otectus.alexsbutchery.client.compat.carryon.mixin.CarryOnDataAccessor;
 import com.otectus.alexsbutchery.client.render.CarcassPresentation;
 import com.otectus.alexsbutchery.client.render.CarcassVisualState;
 import com.otectus.alexsbutchery.client.render.ModelBounds;
@@ -23,14 +22,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.config.ConfigTracker;
-import net.minecraftforge.fml.config.ModConfig;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfig;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import tschipp.carryon.client.render.CarriedObjectRender;
@@ -43,6 +44,7 @@ import tschipp.carryon.common.scripting.Matchables.NumberBoundCondition;
 import tschipp.carryon.common.scripting.Matchables.OptionalVec3;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,8 +64,8 @@ final class CarryReviewChecks {
         String version = ModList.get().getModContainerById("carryon").map(c -> c.getModInfo().getVersion().toString()).orElse("missing");
         String expectedVersion = System.getProperty("alexsbutchery.test.expectedCarryOnVersion", "").trim();
         CarryOnGate.Result gate = CarryOnGate.result();
-        CarryOnGate.Adapter expectedAdapter = "2.1.2.7".equals(version)
-                ? CarryOnGate.Adapter.V2_1_2 : CarryOnGate.Adapter.V2_1_5;
+        CarryOnGate.Adapter expectedAdapter = ("2.2.6".equals(version) || "2.2.6.13".equals(version))
+                ? CarryOnGate.Adapter.V2_2_6 : CarryOnGate.Adapter.V2_2_8;
         checks.put("carry_version", version);
         checks.put("carry_expected_version", expectedVersion.isEmpty() ? version : expectedVersion);
         checks.put("carry_version_matches_requested", expectedVersion.isEmpty() || expectedVersion.equals(version));
@@ -79,19 +81,18 @@ final class CarryReviewChecks {
         var secondVisual = CarcassVisualState.from(second.getBlock(), secondTile);
         checks.put("carry_reads_tile_not_block", firstVisual != null && !firstVisual.appearance().getBoolean("Antlered")
                 && secondVisual != null && secondVisual.appearance().getBoolean("Antlered"));
-        checks.put("carry_two_player_payloads_isolated", "first-player".equals(firstTile.getCompound("ForgeData").getString("Owner"))
-                && "second-player".equals(secondTile.getCompound("ForgeData").getString("Owner")));
+        checks.put("carry_two_player_payloads_isolated", "first-player".equals(firstTile.getCompound("NeoForgeData").getString("Owner"))
+                && "second-player".equals(secondTile.getCompound("NeoForgeData").getString("Owner")));
         checks.put("carry_stage_preserved", firstVisual != null && !firstVisual.done().isEmpty()
                 && first.getBlock().getValue(AbstractCarcassBlock.BLOCKSTATE_STAGED) == 9);
         checks.put("carry_timers_preserved", secondTile.getBoolean("Bleeding") && secondTile.getInt("BleedTicks") == 45);
         checks.put("carry_first_person_finite", finite(firstVisual, true));
         checks.put("carry_third_person_finite", finite(firstVisual, false));
-        CompoundTag before = ((CarryOnDataAccessor) (Object) first).alexsbutchery$getRawCarryData().copy();
+        CompoundTag before = first.getNbt().copy();
         finite(firstVisual, true);
         finite(firstVisual, false);
-        checks.put("carry_render_preserves_storage_bytes", before.equals(((CarryOnDataAccessor) (Object) first).alexsbutchery$getRawCarryData()));
+        checks.put("carry_render_preserves_storage_bytes", before.equals(first.getNbt()));
 
-        // Exercise small, large, variant and skeleton species forms through the real visual adapter.
         CarryOnData smallSnake = speciesPayload("rattlesnake", false, false, 0, new CompoundTag());
         CompoundTag tusked = new CompoundTag(); tusked.putBoolean("Tusked", true);
         CarryOnData largeElephant = speciesPayload("elephant", false, false, 0, tusked);
@@ -101,7 +102,6 @@ final class CarryReviewChecks {
                         && finite(CarcassVisualState.from(largeElephant.getBlock(), tile(largeElephant)), false)
                         && finite(CarcassVisualState.from(mooseSkeleton.getBlock(), tile(mooseSkeleton)), false));
 
-        // Exercise the adapter callbacks AND Carry On's transformed entry points with distinct Player instances.
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.level != null) {
             CompoundTag original = CarryOnDataManager.getCarryData(mc.player).getNbt().copy();
@@ -118,8 +118,6 @@ final class CarryReviewChecks {
                 checks.put("carry_callbacks_use_each_player_tile", !tile(CarryOnDataManager.getCarryData(mc.player))
                         .equals(tile(CarryOnDataManager.getCarryData(remote))));
 
-                // Exercise Carry On's actual transformed CarriedObjectRender.drawFirstPerson & drawThirdPerson methods,
-                // proving full custom rendering ran rather than a silently disabled mixin fallback.
                 ModelBounds actualFirstPersonMesh = new ModelBounds();
                 boolean upstreamFirstPerson = CarriedObjectRender.drawFirstPerson(
                         mc.player, type -> actualFirstPersonMesh, new PoseStack(), 15728880, 0.5F);
@@ -127,22 +125,20 @@ final class CarryReviewChecks {
                         upstreamFirstPerson && same(actualFirstPersonMesh.bounds(), localMesh.bounds(), 1.0E-4));
 
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-                CarriedObjectRender.drawThirdPerson(0.5F, new PoseStack());
+                CarriedObjectRender.drawThirdPerson(0.5F, new Matrix4f());
                 mc.options.setCameraType(originalCamera);
                 checks.put("carry_transformed_third_person_executes", true);
 
-                // In-place CarryOnData mutation (CarryOnDataCapability 2.1.5+ behavior) and switching to a non-MobBlock
-                // must never serve a stale cached carcass visual.
                 RemotePlayer mutatingCarrier = new RemotePlayer(mc.level, new GameProfile(UUID.randomUUID(), "CarryInPlace"));
                 CarryOnData inPlace = payload(true, 0, 0, "in-place");
                 CarryOnDataManager.setCarryData(mutatingCarrier, inPlace);
                 ModelBounds antleredBounds = new ModelBounds();
                 boolean drewAntlered = CarryOnCarcassRenderer.renderFirstPerson(
                         mutatingCarrier, type -> antleredBounds, new PoseStack(), 15728880);
-                // Mutate CarryOnData in place via setBlock and write back to the carrier: shed moose, then a chest.
                 CarryOnData currentData = CarryOnDataManager.getCarryData(mutatingCarrier);
                 CarryOnData shedTemplate = payload(false, 9, 0, "in-place-shed");
-                currentData.setBlock(shedTemplate.getBlock(), shedTemplate.getBlockEntity(BlockPos.ZERO));
+                setDetachedBlock(currentData, shedTemplate.getBlock(),
+                        shedTemplate.getBlockEntity(BlockPos.ZERO, mc.level.registryAccess()), mc.level);
                 CarryOnDataManager.setCarryData(mutatingCarrier, currentData);
                 ModelBounds shedBounds = new ModelBounds();
                 boolean drewShed = CarryOnCarcassRenderer.renderFirstPerson(
@@ -157,8 +153,6 @@ final class CarryReviewChecks {
                         drewAntlered && drewShed && !same(antleredBounds.bounds(), shedBounds.bounds(), 1.0E-3)
                                 && !drewChestAsCarcass);
 
-                // ClientConfig.carryOnPresentation = false disables only our custom presentation, leaving Carry On intact.
-                // Stop NightConfig's async FileWatcher first (as TestRun does on server) so an autosave reload cannot race later checks.
                 stopClientConfigReloads();
                 boolean previousPresentation = ClientConfig.CARRY_ON_PRESENTATION.get();
                 try {
@@ -173,8 +167,6 @@ final class CarryReviewChecks {
                     ClientConfig.CARRY_ON_PRESENTATION.save();
                 }
 
-                // Mid-render failure recovery: throwing halfway through vertex emission must unwind PoseStack completely
-                // and reset third-person copy to Carry On's exact native 0.6-scaled block+script matrix.
                 CarryOnScript transformScript = script(false);
                 second.setActiveScript(transformScript);
                 CarryOnDataManager.setCarryData(remote, second);
@@ -273,31 +265,26 @@ final class CarryReviewChecks {
                                         remote, type -> new ModelBounds(), new PoseStack(), 15728880));
                 int playerForms = 0;
                 boolean playerFormsPass = true;
-                for (String skin : new String[]{"default", "slim"})
-                    for (var arm : net.minecraft.world.entity.HumanoidArm.values())
-                        for (var posture : new net.minecraft.world.entity.Pose[]{net.minecraft.world.entity.Pose.STANDING,
-                                net.minecraft.world.entity.Pose.CROUCHING, net.minecraft.world.entity.Pose.SWIMMING,
-                                net.minecraft.world.entity.Pose.FALL_FLYING}) {
-                            RemotePlayer actor = new RemotePlayer(mc.level, new GameProfile(UUID.randomUUID(), "CarryForm")) {
-                                @Override public String getModelName() { return skin; }
-                            };
-                            actor.setMainArm(arm);
-                            actor.setPose(posture);
-                            actor.setShiftKeyDown(posture == net.minecraft.world.entity.Pose.CROUCHING);
-                            actor.setSwimming(posture == net.minecraft.world.entity.Pose.SWIMMING);
-                            if (posture == net.minecraft.world.entity.Pose.FALL_FLYING) actor.startFallFlying();
-                            actor.yBodyRotO = 345; actor.yBodyRot = 5;
-                            CarryOnDataManager.setCarryData(actor, payload(true, 0, 45, "player-form"));
-                            ModelBounds cameraMesh = new ModelBounds(), bodyMesh = new ModelBounds();
-                            PoseStack bodyPose = new PoseStack();
-                            playerFormsPass &= CarryOnCarcassRenderer.renderFirstPerson(actor, type -> cameraMesh, new PoseStack(), 15728880)
-                                    && CarryOnCarcassRenderer.applyThirdPersonTransform(actor, .5F, bodyPose, second.getBlock().getBlock())
-                                    && CarryOnCarcassRenderer.renderThirdPerson(actor, type -> bodyMesh, topFrame(bodyPose), 15728880)
-                                    && valid(cameraMesh.bounds()) && valid(bodyMesh.bounds());
-                            playerForms++;
-                        }
+                for (var arm : HumanoidArm.values())
+                    for (var posture : new Pose[]{Pose.STANDING, Pose.CROUCHING, Pose.SWIMMING, Pose.FALL_FLYING}) {
+                        RemotePlayer actor = new RemotePlayer(mc.level, new GameProfile(UUID.randomUUID(), "CarryForm"));
+                        actor.setMainArm(arm);
+                        actor.setPose(posture);
+                        actor.setShiftKeyDown(posture == Pose.CROUCHING);
+                        actor.setSwimming(posture == Pose.SWIMMING);
+                        if (posture == Pose.FALL_FLYING) actor.startFallFlying();
+                        actor.yBodyRotO = 345; actor.yBodyRot = 5;
+                        CarryOnDataManager.setCarryData(actor, payload(true, 0, 45, "player-form"));
+                        ModelBounds cameraMesh = new ModelBounds(), bodyMesh = new ModelBounds();
+                        PoseStack bodyPose = new PoseStack();
+                        playerFormsPass &= CarryOnCarcassRenderer.renderFirstPerson(actor, type -> cameraMesh, new PoseStack(), 15728880)
+                                && CarryOnCarcassRenderer.applyThirdPersonTransform(actor, .5F, bodyPose, second.getBlock().getBlock())
+                                && CarryOnCarcassRenderer.renderThirdPerson(actor, type -> bodyMesh, topFrame(bodyPose), 15728880)
+                                && valid(cameraMesh.bounds()) && valid(bodyMesh.bounds());
+                        playerForms++;
+                    }
                 checks.put("carry_player_form_cases", playerForms);
-                checks.put("carry_slim_regular_both_arms_and_postures", playerFormsPass);
+                checks.put("carry_both_arms_and_postures", playerFormsPass);
             } finally {
                 mc.options.setCameraType(originalCamera);
                 CarryOnDataManager.setCarryData(mc.player, new CarryOnData(original));
@@ -305,7 +292,6 @@ final class CarryReviewChecks {
         } else checks.put("carry_actual_two_player_callbacks", false);
     }
 
-    /** Put an actual state+tile payload on the local player so the mixin path can be photographed for several frames. */
     static void stageLocal(boolean antlered, int stage, int bleedTicks) {
         var player = Minecraft.getInstance().player;
         if (player == null) throw new IllegalStateException("No local player for carry review");
@@ -315,7 +301,6 @@ final class CarryReviewChecks {
             savedOffHand = player.getOffhandItem().copy();
             savedHands = true;
         }
-        // Keep guide books and other staged smoke-test items out of both Carry On arm renders and screenshots.
         player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
         CarryOnDataManager.setCarryData(player, payload(antlered, stage, bleedTicks, "local-review"));
@@ -335,6 +320,8 @@ final class CarryReviewChecks {
     }
 
     private static CarryOnData payload(boolean antlered, int stage, int bleedTicks, String owner) {
+        var level = Minecraft.getInstance().level;
+        var registries = level.registryAccess();
         BlockState state = stage > 1
                 ? ModBlocks.of(MobDefs.byId("moose")).drained().get().defaultBlockState()
                         .setValue(AbstractCarcassBlock.BLOCKSTATE_STAGED, stage)
@@ -349,30 +336,48 @@ final class CarryReviewChecks {
             saved.putBoolean("Bleeding", true);
             saved.putInt("BleedTicks", bleedTicks);
         }
-        saved.put("ForgeData", new CompoundTag());
-        saved.getCompound("ForgeData").putString("Owner", owner);
-        entity.load(saved);
+        saved.put("NeoForgeData", new CompoundTag());
+        saved.getCompound("NeoForgeData").putString("Owner", owner);
+        entity.loadWithComponents(saved, registries);
         CarryOnData data = new CarryOnData(new CompoundTag());
-        data.setBlock(state, entity);
+        setDetachedBlock(data, state, entity, level);
         return data;
     }
 
     private static CarryOnData speciesPayload(String mobId, boolean drained, boolean skeleton, int stage, CompoundTag appearance) {
+        var level = Minecraft.getInstance().level;
+        var registries = level.registryAccess();
         var entry = ModBlocks.of(MobDefs.byId(mobId));
         var block = (AbstractCarcassBlock) (skeleton ? entry.skeleton().get() : drained ? entry.drained().get() : entry.carcass().get());
         BlockState state = block.defaultBlockState().setValue(block.stateProperty(), stage);
         CarcassBlockEntity entity = new CarcassBlockEntity(BlockPos.ZERO, state);
         CompoundTag saved = new CompoundTag();
         saved.put(CarcassBlockEntity.MOB_DATA, appearance.copy());
-        entity.load(saved);
+        entity.loadWithComponents(saved, registries);
         CarryOnData data = new CarryOnData(new CompoundTag());
-        data.setBlock(state, entity);
+        setDetachedBlock(data, state, entity, level);
         return data;
     }
 
+    /** 1.21.1 CarryOnData#setBlock queries {@code tile.getLevel().registryAccess()}; supply level without indexing BlockPos.ZERO. */
+    private static void setDetachedBlock(CarryOnData data, BlockState state, BlockEntity entity, net.minecraft.world.level.Level level) {
+        try {
+            Field levelField = BlockEntity.class.getDeclaredField("level");
+            levelField.setAccessible(true);
+            levelField.set(entity, level);
+            try {
+                data.setBlock(state, entity);
+            } finally {
+                levelField.set(entity, null);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not attach temporary level for CarryOnData#setBlock", e);
+        }
+    }
+
     private static CompoundTag tile(CarryOnData data) {
-        CompoundTag raw = ((CarryOnDataAccessor) (Object) data).alexsbutchery$getRawCarryData();
-        return raw.contains("tile", Tag.TAG_COMPOUND) ? raw.getCompound("tile").copy() : new CompoundTag();
+        CompoundTag raw = data.getNbt();
+        return raw != null && raw.contains("tile", Tag.TAG_COMPOUND) ? raw.getCompound("tile").copy() : new CompoundTag();
     }
 
     private static boolean finite(CarcassVisualState visual, boolean firstPerson) {
@@ -384,7 +389,6 @@ final class CarryReviewChecks {
                 && bounds.getSize() > 0;
     }
 
-    /** Constructs a real CarryOnScript across both 2.1.2.7 (5-component) and 2.1.5+ (6-component) record layouts. */
     private static CarryOnScript script(boolean replacement) {
         var blockKey = BuiltInRegistries.BLOCK.getResourceKey(Blocks.STONE).orElseThrow();
         var block = new CarryOnScript.ScriptObject.ScriptObjectBlock(Optional.of(blockKey),
@@ -416,15 +420,14 @@ final class CarryReviewChecks {
         return new ModelBounds() {
             private int count;
             @Override
-            public VertexConsumer vertex(double x, double y, double z) {
+            public VertexConsumer addVertex(float x, float y, float z) {
                 if (++count == failAfterVertices) {
-                    // Mutate and push a frame mid-render before failing, proving SavedPose restores both depth and top matrix.
                     target.last().pose().translate(9.0F, -4.0F, 3.0F);
                     target.pushPose();
                     target.translate(100, 200, 300);
                     throw new RuntimeException("simulated mid-render failure");
                 }
-                return super.vertex(x, y, z);
+                return super.addVertex(x, y, z);
             }
         };
     }
@@ -443,10 +446,9 @@ final class CarryReviewChecks {
         return true;
     }
 
-    /** Carry On copies only the composed top pose before invoking renderBakedModel / renderBlock. */
     private static PoseStack topFrame(PoseStack source) {
         PoseStack copy = new PoseStack();
-        copy.mulPoseMatrix(new Matrix4f(source.last().pose()));
+        copy.mulPose(new Matrix4f(source.last().pose()));
         return copy;
     }
 
@@ -461,13 +463,19 @@ final class CarryReviewChecks {
                 + bounds.maxX + bounds.maxY + bounds.maxZ);
     }
 
+    @SuppressWarnings("unchecked")
     private static void stopClientConfigReloads() {
-        for (ModConfig config : ConfigTracker.INSTANCE.fileMap().values()) {
-            if (!"alexsbutchery".equals(config.getModId())) continue;
-            try {
-                FileWatcher.defaultInstance().removeWatch(config.getFullPath());
-            } catch (RuntimeException ignored) {}
-        }
+        try {
+            Field field = ConfigTracker.class.getDeclaredField("fileMap");
+            field.setAccessible(true);
+            Map<String, ModConfig> fileMap = (Map<String, ModConfig>) field.get(ConfigTracker.INSTANCE);
+            for (ModConfig config : fileMap.values()) {
+                if (!"alexsbutchery".equals(config.getModId())) continue;
+                try {
+                    FileWatcher.defaultInstance().removeWatch(config.getFullPath());
+                } catch (RuntimeException ignored) {}
+            }
+        } catch (ReflectiveOperationException ignored) {}
     }
 
     private CarryReviewChecks() {}

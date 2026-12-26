@@ -19,11 +19,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -132,7 +135,7 @@ public final class CarryOnCompatibilityTests {
             TestSupport.use(h, source, player);
             h.assertTrue(((CarcassBlockEntity) h.getBlockEntity(source)).isBleeding(),
                     "a genuinely supported hanging carcass starts bleeding");
-            player.setItemInHand(InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
             Carried[] carried = new Carried[1];
             int[] pausedTicks = new int[1];
@@ -149,11 +152,9 @@ public final class CarryOnCompatibilityTests {
                             throw new AssertionError("Carry On pickup API changed", e);
                         }
                     })
-                    // Carry On deliberately refuses pickup and placement in the same player tick.
                     .thenIdle(1)
                     .thenExecute(() -> {
                         try {
-                            // This unregistered test player is not ticked by the player list.
                             player.tickCount++;
                             h.assertTrue(place(h, api, player, destination, (pos, state) -> true),
                                     "Carry On placed the carried carcass on the floor");
@@ -268,7 +269,6 @@ public final class CarryOnCompatibilityTests {
                     "dedicated GameTest server never enables client Carry On mixins: " + live);
         }
 
-        // Verify /alexsbutchery compat status reports side-accurate Carry On status without claiming remote client state.
         List<String> lines = new ArrayList<>();
         CommandSource recorder = new CommandSource() {
             @Override public void sendSystemMessage(Component component) { lines.add(component.getString()); }
@@ -276,59 +276,61 @@ public final class CarryOnCompatibilityTests {
             @Override public boolean acceptsFailure() { return true; }
             @Override public boolean shouldInformAdmins() { return false; }
         };
-        CommandSourceStack stack = new CommandSourceStack(recorder, Vec3.ZERO, net.minecraft.world.phys.Vec2.ZERO,
+        CommandSourceStack stack = new CommandSourceStack(recorder, Vec3.ZERO, Vec2.ZERO,
                 h.getLevel(), 4, "Test", Component.literal("Test"), h.getLevel().getServer(), null);
         h.getLevel().getServer().getCommands().performPrefixedCommand(stack, "alexsbutchery compat status");
         h.assertTrue(lines.stream().anyMatch(l -> l.contains("Carry On (carryon):") && l.contains("client-side")),
                 "dedicated server status reports server Carry On fact without asserting client state: " + lines);
 
-        // Verify deterministic ASM bytecode contract probe across 2.1.2.7, 2.1.5, 2.1.6, unknown versions, and broken targets.
-        Map<String, byte[]> legacyFixture = syntheticCarryOnClasses(false, "nbt", 0.6F, 1.2F, 2.5F, true);
-        Map<String, byte[]> modernFixture = syntheticCarryOnClasses(true, "nbt", 0.6F, 1.2F, 2.5F, true);
+        // Verify deterministic ASM bytecode contract probe across 2.2.6.13, 2.2.7, 2.2.8, unknown versions, and broken targets.
+        Map<String, byte[]> legacyFixture = syntheticCarryOnClasses(false, "getNbt", 0.6F, 1.2F, 2.5F, true);
+        Map<String, byte[]> modernFixture = syntheticCarryOnClasses(true, "getNbt", 0.6F, 1.2F, 2.5F, true);
 
-        CarryOnGate.Result v2127 = CarryOnGate.probe("2.1.2.7", legacyFixture::get, () -> null);
-        h.assertTrue(v2127.active() && v2127.adapter() == CarryOnGate.Adapter.V2_1_2
-                        && Math.abs(v2127.contract().thirdPersonScale() - 0.6F) < 1.0E-4F,
-                "2.1.2.7 shape selects V2_1_2: " + v2127);
+        CarryOnGate.Result v226Toml = CarryOnGate.probe("2.2.6", legacyFixture::get, () -> null);
+        CarryOnGate.Result v226 = CarryOnGate.probe("2.2.6.13", legacyFixture::get, () -> null);
+        h.assertTrue(v226Toml.active() && v226Toml.adapter() == CarryOnGate.Adapter.V2_2_6
+                        && v226.active() && v226.adapter() == CarryOnGate.Adapter.V2_2_6
+                        && Math.abs(v226.contract().thirdPersonScale() - 0.6F) < 1.0E-4F,
+                "2.2.6 / 2.2.6.13 shape selects V2_2_6: " + v226Toml + ", " + v226);
 
-        CarryOnGate.Result v215 = CarryOnGate.probe("2.1.5", modernFixture::get, () -> null);
-        CarryOnGate.Result v216 = CarryOnGate.probe("2.1.6", modernFixture::get, () -> null);
-        h.assertTrue(v215.active() && v215.adapter() == CarryOnGate.Adapter.V2_1_5
-                        && v216.active() && v216.adapter() == CarryOnGate.Adapter.V2_1_5,
-                "2.1.5 and 2.1.6 shapes select V2_1_5: " + v215 + ", " + v216);
+        CarryOnGate.Result v227 = CarryOnGate.probe("2.2.7", modernFixture::get, () -> null);
+        CarryOnGate.Result v228 = CarryOnGate.probe("2.2.8", modernFixture::get, () -> null);
+        h.assertTrue(v227.active() && v227.adapter() == CarryOnGate.Adapter.V2_2_8
+                        && v228.active() && v228.adapter() == CarryOnGate.Adapter.V2_2_8,
+                "2.2.7 and 2.2.8 shapes select V2_2_8: " + v227 + ", " + v228);
 
-        CarryOnGate.Result unknownVer = CarryOnGate.probe("2.1.99", modernFixture::get, () -> null);
+        CarryOnGate.Result unknownVer = CarryOnGate.probe("2.2.99", modernFixture::get, () -> null);
         h.assertTrue(!unknownVer.active() && unknownVer.state() == CarryOnGate.State.UNSUPPORTED_VERSION
                         && unknownVer.adapter() == CarryOnGate.Adapter.NONE,
                 "unreviewed version stays disabled despite matching bytecode: " + unknownVer);
 
-        CarryOnGate.Result crossMismatch = CarryOnGate.probe("2.1.6", legacyFixture::get, () -> null);
+        CarryOnGate.Result crossMismatch = CarryOnGate.probe("2.2.8", legacyFixture::get, () -> null);
         h.assertTrue(!crossMismatch.active() && crossMismatch.state() == CarryOnGate.State.UNSUPPORTED_SHAPE,
-                "2.1.6 missing renderBlock call in drawThirdPerson fails safely before transformation: " + crossMismatch);
+                "2.2.8 missing renderBlock call in drawThirdPerson fails safely before transformation: " + crossMismatch);
 
-        CarryOnGate.Result renamedNbt = CarryOnGate.probe("2.1.6",
-                syntheticCarryOnClasses(true, "payloadNbt", 0.6F, 1.2F, 2.5F, true)::get, () -> null);
+        CarryOnGate.Result renamedNbt = CarryOnGate.probe("2.2.8",
+                syntheticCarryOnClasses(true, "getPayloadNbt", 0.6F, 1.2F, 2.5F, true)::get, () -> null);
         h.assertTrue(!renamedNbt.active() && renamedNbt.state() == CarryOnGate.State.UNSUPPORTED_SHAPE,
-                "CarryOnData.nbt rename disables entire adapter cleanly: " + renamedNbt);
+                "CarryOnData.getNbt() rename disables entire adapter cleanly: " + renamedNbt);
 
-        CarryOnGate.Result changedScale = CarryOnGate.probe("2.1.6",
-                syntheticCarryOnClasses(true, "nbt", 0.85F, 1.2F, 2.5F, true)::get, () -> null);
+        CarryOnGate.Result changedScale = CarryOnGate.probe("2.2.8",
+                syntheticCarryOnClasses(true, "getNbt", 0.85F, 1.2F, 2.5F, true)::get, () -> null);
         h.assertTrue(!changedScale.active() && changedScale.state() == CarryOnGate.State.UNSUPPORTED_SHAPE,
                 "CarryRenderHelper scale drift disables adapter instead of mis-scaling: " + changedScale);
 
-        CarryOnGate.Result missingPlayerLocal = CarryOnGate.probe("2.1.6",
-                syntheticCarryOnClasses(true, "nbt", 0.6F, 1.2F, 2.5F, false)::get, () -> null);
+        CarryOnGate.Result missingPlayerLocal = CarryOnGate.probe("2.2.8",
+                syntheticCarryOnClasses(true, "getNbt", 0.6F, 1.2F, 2.5F, false)::get, () -> null);
         h.assertTrue(!missingPlayerLocal.active() && missingPlayerLocal.state() == CarryOnGate.State.UNSUPPORTED_SHAPE,
                 "missing Player local in drawThirdPerson disables adapter: " + missingPlayerLocal);
 
-        CarryOnGate.Result noMixinExtras = CarryOnGate.probe("2.1.6", modernFixture::get, () -> "missing MixinExtras");
+        CarryOnGate.Result noMixinExtras = CarryOnGate.probe("2.2.8", modernFixture::get, () -> "missing MixinExtras");
         h.assertTrue(!noMixinExtras.active() && noMixinExtras.state() == CarryOnGate.State.UNSUPPORTED_SHAPE,
                 "missing MixinExtras bootstrap disables adapter without crashing: " + noMixinExtras);
 
         h.succeed();
     }
 
-    private static Map<String, byte[]> syntheticCarryOnClasses(boolean useRenderBlock, String nbtFieldName,
+    private static Map<String, byte[]> syntheticCarryOnClasses(boolean useRenderBlock, String nbtGetterName,
                                                                float generalScale, float heightDivisor,
                                                                float firstPersonScale, boolean includePlayerLocal) {
         Map<String, byte[]> map = new HashMap<>();
@@ -338,6 +340,7 @@ public final class CarryOnCompatibilityTests {
         String blockDesc = "Lnet/minecraft/world/level/block/Block;";
         String stateDesc = "Lnet/minecraft/world/level/block/state/BlockState;";
         String poseDesc = "Lcom/mojang/blaze3d/vertex/PoseStack;";
+        String matrixDesc = "Lorg/joml/Matrix4f;";
         String bufDesc = "Lnet/minecraft/client/renderer/MultiBufferSource;";
         String stackDesc = "Lnet/minecraft/world/item/ItemStack;";
         String modelDesc = "Lnet/minecraft/client/resources/model/BakedModel;";
@@ -345,10 +348,9 @@ public final class CarryOnCompatibilityTests {
         String carryType = "tschipp/carryon/common/carry/CarryOnData$CarryType";
         String helper = "tschipp/carryon/client/render/CarryRenderHelper";
 
-        // CarryOnData
         ClassWriter cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, carryData, null, "java/lang/Object", null);
-        cw.visitField(Opcodes.ACC_PRIVATE, nbtFieldName, tagDesc, null, null).visitEnd();
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, carryData, null, "java/lang/Object", null);
+        emptyMethod(cw, Opcodes.ACC_PUBLIC, nbtGetterName, "()" + tagDesc);
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "getBlock", "()" + stateDesc);
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "getContentNbt", "()" + tagDesc);
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "getActiveScript", "()Ljava/util/Optional;");
@@ -356,47 +358,42 @@ public final class CarryOnCompatibilityTests {
         cw.visitEnd();
         map.put(carryData, cw.toByteArray());
 
-        // CarryOnData$CarryType
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, carryType, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, carryType, null, "java/lang/Object", null);
         cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "BLOCK", "L" + carryType + ";", null, null).visitEnd();
         cw.visitEnd();
         map.put(carryType, cw.toByteArray());
 
-        // CarryOnDataManager
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "tschipp/carryon/common/carry/CarryOnDataManager", null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "tschipp/carryon/common/carry/CarryOnDataManager", null, "java/lang/Object", null);
         emptyMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getCarryData", "(" + playerDesc + ")L" + carryData + ";");
         cw.visitEnd();
         map.put("tschipp/carryon/common/carry/CarryOnDataManager", cw.toByteArray());
 
-        // ModelOverrideHandler
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "tschipp/carryon/client/modeloverride/ModelOverrideHandler", null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "tschipp/carryon/client/modeloverride/ModelOverrideHandler", null, "java/lang/Object", null);
         emptyMethod(cw, Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getModelOverride", "(" + stateDesc + tagDesc + ")Ljava/util/Optional;");
         cw.visitEnd();
         map.put("tschipp/carryon/client/modeloverride/ModelOverrideHandler", cw.toByteArray());
 
-        // CarryOnScript & ScriptRender
         String script = "tschipp/carryon/common/scripting/CarryOnScript";
         String scriptRender = "tschipp/carryon/common/scripting/CarryOnScript$ScriptRender";
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, script, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, script, null, "java/lang/Object", null);
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "scriptRender", "()L" + scriptRender + ";");
         cw.visitEnd();
         map.put(script, cw.toByteArray());
 
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, scriptRender, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, scriptRender, null, "java/lang/Object", null);
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "renderNameBlock", "()Ljava/util/Optional;");
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "renderNameEntity", "()Ljava/util/Optional;");
         emptyMethod(cw, Opcodes.ACC_PUBLIC, "renderNBT", "()Ljava/util/Optional;");
         cw.visitEnd();
         map.put(scriptRender, cw.toByteArray());
 
-        // CarryRenderHelper
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, helper, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, helper, null, "java/lang/Object", null);
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "applyGeneralTransformations",
                 "(" + playerDesc + "F" + poseDesc + ")V", null, null);
         mv.visitCode();
@@ -436,10 +433,9 @@ public final class CarryOnCompatibilityTests {
         cw.visitEnd();
         map.put(helper, cw.toByteArray());
 
-        // CarriedObjectRender
         String carriedRender = "tschipp/carryon/client/render/CarriedObjectRender";
         cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, carriedRender, null, "java/lang/Object", null);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, carriedRender, null, "java/lang/Object", null);
         mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "drawFirstPersonBlock",
                 "(" + playerDesc + bufDesc + poseDesc + "I" + stateDesc + ")V", null, null);
         mv.visitCode();
@@ -452,7 +448,7 @@ public final class CarryOnCompatibilityTests {
         mv.visitMaxs(4, 5);
         mv.visitEnd();
 
-        mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "drawThirdPerson", "(F" + poseDesc + ")V", null, null);
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "drawThirdPerson", "(F" + matrixDesc + ")V", null, null);
         mv.visitCode();
         if (includePlayerLocal) {
             mv.visitInsn(Opcodes.ACONST_NULL);
@@ -461,20 +457,20 @@ public final class CarryOnCompatibilityTests {
         }
         mv.visitInsn(Opcodes.ACONST_NULL);
         mv.visitVarInsn(Opcodes.FLOAD, 0);
-        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitInsn(Opcodes.ACONST_NULL);
         mv.visitInsn(Opcodes.ACONST_NULL);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, helper, "applyBlockTransformations", "(" + playerDesc + "F" + poseDesc + blockDesc + ")V", false);
         if (useRenderBlock) {
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ACONST_NULL);
-            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ICONST_0);
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, helper, "renderBlock", "(" + stateDesc + stackDesc + poseDesc + bufDesc + "I" + modelDesc + ")V", false);
         } else {
             mv.visitInsn(Opcodes.ACONST_NULL);
-            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitInsn(Opcodes.ICONST_0);
             mv.visitInsn(Opcodes.ACONST_NULL);
@@ -517,9 +513,9 @@ public final class CarryOnCompatibilityTests {
             saved.putInt("BleedTicks", bleedTicks);
             saved.putInt("Fills", fills);
         }
-        saved.put("ForgeData", new CompoundTag());
-        saved.getCompound("ForgeData").putString("CarryUnknown", unknown);
-        entity.load(saved);
+        saved.put("NeoForgeData", new CompoundTag());
+        saved.getCompound("NeoForgeData").putString("CarryUnknown", unknown);
+        entity.loadWithComponents(saved, h.getLevel().registryAccess());
     }
 
     private static Carried pickUp(GameTestHelper h, Api api, ServerPlayer player, BlockPos relative) throws ReflectiveOperationException {
@@ -534,7 +530,9 @@ public final class CarryOnCompatibilityTests {
     }
 
     private static void reload(GameTestHelper h, Api api, ServerPlayer player, CompoundTag serialized) throws ReflectiveOperationException {
-        Object reloaded = api.constructor().newInstance(serialized.copy());
+        Object reloaded = api.constructor().getParameterCount() == 2
+                ? api.constructor().newInstance(serialized.copy(), h.getLevel().registryAccess())
+                : api.constructor().newInstance(serialized.copy());
         api.setData().invoke(null, player, reloaded);
         player.tickCount++;
         h.assertTrue(carrying(api, player), "session-reloaded CarryOnData is still carrying the block");
@@ -562,7 +560,7 @@ public final class CarryOnCompatibilityTests {
     private static void assertTile(GameTestHelper h, CompoundTag tile, boolean antlered, int ticks, int fills, String unknown) {
         h.assertTrue(tile.getCompound(CarcassBlockEntity.MOB_DATA).getBoolean("Antlered") == antlered, "captured tile keeps MobData variant");
         if (ticks > 0) h.assertTrue(tile.getInt("BleedTicks") == ticks && tile.getInt("Fills") == fills, "captured tile keeps processing counters");
-        h.assertTrue(unknown.equals(tile.getCompound("ForgeData").getString("CarryUnknown")), "captured tile keeps unknown fields");
+        h.assertTrue(unknown.equals(tile.getCompound("NeoForgeData").getString("CarryUnknown")), "captured tile keeps unknown fields");
     }
 
     private static Api api() throws ReflectiveOperationException {
@@ -570,19 +568,24 @@ public final class CarryOnCompatibilityTests {
         Class<?> manager = Class.forName("tschipp.carryon.common.carry.CarryOnDataManager");
         Class<?> pickup = Class.forName("tschipp.carryon.common.carry.PickupHandler");
         Class<?> placement = Class.forName("tschipp.carryon.common.carry.PlacementHandler");
+        Constructor<?> ctor;
+        try {
+            ctor = carry.getConstructor(CompoundTag.class, net.minecraft.core.HolderLookup.Provider.class);
+        } catch (NoSuchMethodException e) {
+            ctor = carry.getConstructor(CompoundTag.class);
+        }
         Method place;
         boolean placeTakesHitVec = false;
         try {
             place = placement.getMethod("tryPlaceBlock", ServerPlayer.class, BlockPos.class, Direction.class, BiFunction.class);
         } catch (NoSuchMethodException e) {
-            // Carry On 2.1.5 added an explicit Vec3 hit location parameter before 2.1.6 restored the 4-argument overload.
             place = placement.getMethod("tryPlaceBlock", ServerPlayer.class, BlockPos.class, Direction.class, Vec3.class, BiFunction.class);
             placeTakesHitVec = true;
         }
-        return new Api(carry, carry.getConstructor(CompoundTag.class), manager.getMethod("getCarryData", Player.class),
+        return new Api(carry, ctor, manager.getMethod("getCarryData", Player.class),
                 manager.getMethod("setCarryData", Player.class, carry), carry.getMethod("getBlock"), carry.getMethod("getNbt"),
                 carry.getMethod("setKeyPressed", boolean.class), carry.getMethod("isCarrying"),
-                pickup.getMethod("tryPickUpBlock", ServerPlayer.class, BlockPos.class, net.minecraft.world.level.Level.class, BiFunction.class),
+                pickup.getMethod("tryPickUpBlock", ServerPlayer.class, BlockPos.class, Level.class, BiFunction.class),
                 place, placeTakesHitVec);
     }
 

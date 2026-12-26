@@ -6,7 +6,7 @@ Alex's Butchery turns 62 of its creatures' heads into collectible severed heads,
 
 ## 1. Appearance Preservation (`MobData`)
 
-When a creature is killed with a cleaver, its visual snapshot (`BlockEntityTag.MobData`) is saved onto the carcass, passed into the harvested **Head** at the `head` stage, and carried automatically into:
+When a creature is killed with a cleaver, its visual snapshot (`MobData` inside `minecraft:block_entity_data` / `DataComponents.BLOCK_ENTITY_DATA`) is saved onto the carcass, passed into the harvested **Head** at the `head` stage, and carried automatically into:
 - **Wall-Mounted Head Trophies** (`TaxidermyResultMixin` copies `MobData` from the head slot at Butchery's Taxidermy Table).
 - **Pelt Rugs** (`alexsbutchery:rug` recipe copies `MobData` from the head used in crafting).
 - **Skeletons** (acid preserves `MobData` for variant/size models).

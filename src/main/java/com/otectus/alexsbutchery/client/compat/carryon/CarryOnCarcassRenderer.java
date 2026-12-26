@@ -2,9 +2,8 @@ package com.otectus.alexsbutchery.client.compat.carryon;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.otectus.alexsbutchery.AlexsButchery;
-import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.block.MobBlock;
-import com.otectus.alexsbutchery.client.compat.carryon.mixin.CarryOnDataAccessor;
+import com.otectus.alexsbutchery.block.entity.CarcassBlockEntity;
 import com.otectus.alexsbutchery.client.render.CarcassModels;
 import com.otectus.alexsbutchery.client.render.CarcassPresentation;
 import com.otectus.alexsbutchery.client.render.CarcassVisualState;
@@ -31,7 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Client-only boundary around verified Carry On 1.20.1 contracts (2.1.2.7 and 2.1.5/2.1.6).
+ * Client-only boundary around verified Carry On NeoForge 1.21.1 contracts (2.2.6.13 and 2.2.8).
  * All mixin callers are gated before class transformation by {@link CarryOnGate}.
  */
 public final class CarryOnCarcassRenderer {
@@ -71,7 +70,6 @@ public final class CarryOnCarcassRenderer {
         SavedPose saved = SavedPose.capture(pose);
         try {
             pose.pushPose();
-            // The presentation anchors its measured torso at this camera-space grip. No selection bounds participate.
             pose.translate(0, -0.52, -1.15);
             candidate.data().getActiveScript().ifPresent(script -> CarryRenderHelper.performScriptTransformation(pose, script));
             CarcassPresentation.renderCarry(candidate.visual(), true, pose, buffers, light, OverlayTexture.NO_OVERLAY);
@@ -84,11 +82,6 @@ public final class CarryOnCarcassRenderer {
         }
     }
 
-    /**
-     * Retains Carry On's player position, interpolated yaw, crouch, swimming and fall-flying transforms. It then
-     * removes the generic selection-height adjustment and item scale from the verified contract, leaving one grip frame,
-     * while recording the exact native block transform in case {@link #renderThirdPerson} later falls back.
-     */
     public static boolean applyThirdPersonTransform(Player player, float partialTick, PoseStack pose, Block renderedBlock) {
         ACTIVE_THIRD_PERSON.remove();
         Candidate candidate = candidate(player);
@@ -116,11 +109,6 @@ public final class CarryOnCarcassRenderer {
         }
     }
 
-    /**
-     * Called at the per-player block draw invocation, after Carry On's cosmetic script transform. Consumes the exact
-     * {@link Candidate} resolved during {@link #applyThirdPersonTransform}; if rendering fails mid-draw, restores
-     * Carry On's native block+script matrix on {@code pose} before returning {@code false} to {@code original.call}.
-     */
     public static boolean renderThirdPerson(Player player, MultiBufferSource buffers, PoseStack pose, int light) {
         ThirdPersonContext context = ACTIVE_THIRD_PERSON.get();
         ACTIVE_THIRD_PERSON.remove();
@@ -181,7 +169,7 @@ public final class CarryOnCarcassRenderer {
             VISUALS.remove(playerId);
             return null;
         }
-        CompoundTag raw = ((CarryOnDataAccessor) (Object) data).alexsbutchery$getRawCarryData();
+        CompoundTag raw = data.getNbt();
         if (raw == null) {
             VISUALS.remove(playerId);
             return null;
@@ -192,14 +180,11 @@ public final class CarryOnCarcassRenderer {
         CompoundTag appearance = tile.contains(CarcassBlockEntity.MOB_DATA, Tag.TAG_COMPOUND)
                 ? tile.getCompound(CarcassBlockEntity.MOB_DATA) : EMPTY_TAG;
         Cached cached = VISUALS.get(playerId);
-        // Carry On 2.1.5+ mutates CarryOnData.nbt in place inside CarryOnDataCapability; compare against owned
-        // defensive copies of block+MobData so in-place pickups or drops never serve a stale visual, while tick-counter
-        // writes on raw NBT do not thrash the cache.
         if (cached != null && cached.levelIdentity() == levelId
                 && cached.block().equals(blockTag) && cached.appearance().equals(appearance)) {
             return cached.visual();
         }
-        BlockState state = data.getBlock(); // Unlike CarryRenderHelper.getRenderState(), retains the captured properties.
+        BlockState state = data.getBlock();
         if (!(state.getBlock() instanceof MobBlock)) {
             VISUALS.remove(playerId);
             return null;
@@ -213,7 +198,6 @@ public final class CarryOnCarcassRenderer {
         return visual;
     }
 
-    /** Explicit block/item model substitutions win. Pure script transforms remain composable with this adapter. */
     private static boolean hasIntentionalOverride(CarryOnData data, BlockState actual) {
         if (ModelOverrideHandler.getModelOverride(actual, data.getContentNbt()).isPresent()) return true;
         return data.getActiveScript().map(script -> {

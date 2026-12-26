@@ -5,19 +5,20 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.otectus.alexsbutchery.AlexsButchery;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.InputStreamReader;
@@ -92,7 +93,7 @@ public final class NativeButchery {
             for (JsonElement v : root.getAsJsonArray("butchery_versions")) versions.add(v.getAsString());
             Map<ResourceLocation, String> excluded = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> e : root.getAsJsonObject("excluded").entrySet())
-                excluded.put(new ResourceLocation(e.getKey()), e.getValue().getAsString());
+                excluded.put(ResourceLocation.parse(e.getKey()), e.getValue().getAsString());
             // The section of the installed version: its own, or the one it is a patch of (5.3.1 reads 5.3).
             String version = null;
             for (String v : versions) if (installed.equals(v) || installed.startsWith(v + ".")) version = v;
@@ -102,14 +103,14 @@ public final class NativeButchery {
                 root.getAsJsonObject("blocks").entrySet().forEach(e -> entries.put(e.getKey(), e.getValue()));
                 JsonObject overrides = root.getAsJsonObject("versions").getAsJsonObject(version);
                 if (overrides != null) overrides.entrySet().forEach(e -> entries.put(e.getKey(), e.getValue()));
-                for (Map.Entry<String, JsonElement> e : entries.entrySet()) byId.put(new ResourceLocation(e.getKey()), descriptor(e.getKey(), e.getValue().getAsJsonObject()));
+                for (Map.Entry<String, JsonElement> e : entries.entrySet()) byId.put(ResourceLocation.parse(e.getKey()), descriptor(e.getKey(), e.getValue().getAsJsonObject()));
             } else {
                 AlexsButchery.LOGGER.warn("Butchery {} is not one of the versions the native carcass guidance was verified with ({}); "
                         + "Jade shows no Alex's Butchery lines for Butchery's own carcasses", installed, versions);
             }
             Map<Block, Descriptor> byBlock = new IdentityHashMap<>();
             byId.forEach((id, d) -> {
-                if (ForgeRegistries.BLOCKS.containsKey(id)) byBlock.put(ForgeRegistries.BLOCKS.getValue(id), d);
+                if (BuiltInRegistries.BLOCK.containsKey(id)) byBlock.put(BuiltInRegistries.BLOCK.get(id), d);
             });
             return new Table(Collections.unmodifiableMap(byId), Collections.unmodifiableMap(excluded), List.copyOf(versions), version,
                     Collections.unmodifiableMap(byBlock));
@@ -132,7 +133,7 @@ public final class NativeButchery {
                     node.has("done") ? node.get("done").getAsInt() : 0, node.has("total") ? node.get("total").getAsInt() : 0,
                     bool(node, "hang"), bool(node, "tray"), bool(node, "bleeding")));
         }
-        return new Descriptor(new ResourceLocation(id), block.get("kind").getAsString(), Collections.unmodifiableSet(watch), List.copyOf(nodes));
+        return new Descriptor(ResourceLocation.parse(id), block.get("kind").getAsString(), Collections.unmodifiableSet(watch), List.copyOf(nodes));
     }
 
     private static boolean bool(JsonObject o, String key) {
@@ -241,7 +242,7 @@ public final class NativeButchery {
 
     /** Server data key for the native rack's curing data. */
     public static final String RACK_DATA = AlexsButchery.MOD_ID + ":native_rack";
-    private static final ResourceLocation SKIN_RACK = new ResourceLocation("butchery", "skin_rack");
+    private static final ResourceLocation SKIN_RACK = ResourceLocation.fromNamespaceAndPath("butchery", "skin_rack");
 
     /**
      * What Butchery's rack states mean in the installed version ({@code skin_rack} in the table): the raw skin each state
@@ -270,7 +271,7 @@ public final class NativeButchery {
                 if (rack == null) return null;
                 Map<Integer, ResourceLocation> skins = new LinkedHashMap<>();
                 for (Map.Entry<String, JsonElement> e : rack.getAsJsonObject("skins").entrySet())
-                    skins.put(Integer.parseInt(e.getKey()), new ResourceLocation(e.getValue().getAsString()));
+                    skins.put(Integer.parseInt(e.getKey()), ResourceLocation.parse(e.getValue().getAsString()));
                 return new Rack(Collections.unmodifiableMap(skins), rack.get("salted").getAsInt(), rack.get("wet").getAsInt(),
                         rack.get("cured").getAsInt(), rack.has("timer") ? rack.get("timer").getAsString() : null);
             } catch (Exception e) {
@@ -283,7 +284,7 @@ public final class NativeButchery {
     /** Whether this is Butchery's own skin rack, with a known meaning for its states. */
     public static boolean isRack(BlockState state) {
         if (rack() == null) return false;
-        ResourceLocation id = ForgeRegistries.BLOCKS.getKey(state.getBlock());
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         return SKIN_RACK.equals(id);
     }
 
@@ -313,8 +314,8 @@ public final class NativeButchery {
         List<Component> out = new ArrayList<>();
         ResourceLocation skin = rack.skins().get(value);
         if (skin != null) {
-            var item = ForgeRegistries.ITEMS.getValue(skin);
-            if (item != null) out.add(line("rack.skin", item.getDescription()).withStyle(ChatFormatting.GOLD));
+            var item = BuiltInRegistries.ITEM.containsKey(skin) ? BuiltInRegistries.ITEM.get(skin) : null;
+            if (item != null && item != Items.AIR) out.add(line("rack.skin", item.getDescription()).withStyle(ChatFormatting.GOLD));
             out.add(line("rack.salt").withStyle(ChatFormatting.GRAY));
         } else if (value == rack.salted()) {
             out.add(line("rack.wet").withStyle(ChatFormatting.AQUA));

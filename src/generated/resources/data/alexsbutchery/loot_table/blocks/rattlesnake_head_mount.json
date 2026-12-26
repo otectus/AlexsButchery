@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "alexsbutchery:copy_carcass_data"
+            }
+          ],
+          "name": "alexsbutchery:rattlesnake_head_mount"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "alexsbutchery:blocks/rattlesnake_head_mount"
+}

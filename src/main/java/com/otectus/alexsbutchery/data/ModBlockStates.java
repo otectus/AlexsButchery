@@ -6,15 +6,15 @@ import com.otectus.alexsbutchery.def.ItemDefs;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.registry.ModBlocks;
 import com.otectus.alexsbutchery.registry.ModItems;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.client.model.generators.BlockStateProvider;
-import net.minecraftforge.client.model.generators.ConfiguredModel;
-import net.minecraftforge.client.model.generators.ItemModelBuilder;
-import net.minecraftforge.client.model.generators.ModelFile;
-import net.minecraftforge.common.data.ExistingFileHelper;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
+import net.neoforged.neoforge.client.model.generators.ConfiguredModel;
+import net.neoforged.neoforge.client.model.generators.ItemModelBuilder;
+import net.neoforged.neoforge.client.model.generators.ModelFile;
+import net.neoforged.neoforge.common.data.ExistingFileHelper;
 
 /**
  * Every mob block is drawn by the block entity renderer, so each block state points at one empty model that only
@@ -30,25 +30,19 @@ final class ModBlockStates extends BlockStateProvider {
     protected void registerStatesAndModels() {
         ModelFile carcass = models().getExistingFile(modLoc("block/carcass"));
         for (ModBlocks.Entries e : ModBlocks.all()) {
-            entity(e.carcass().get(), carcass, "beef");
-            if (e.drained() != null) entity(e.drained().get(), carcass, "rotten_flesh");
-            if (e.head() != null) entity(e.head().get(), carcass, "bone");
-            if (e.mount() != null) entity(e.mount().get(), carcass, "item_frame");
-            if (e.skeleton() != null) entity(e.skeleton().get(), carcass, "bone_block");
+            entity(e.carcass().get(), carcass);
+            if (e.drained() != null) entity(e.drained().get(), carcass);
+            if (e.head() != null) entity(e.head().get(), carcass);
+            if (e.mount() != null) entity(e.mount().get(), carcass);
+            if (e.skeleton() != null) entity(e.skeleton().get(), carcass);
             if (e.rug() != null) rug(e.rug().get(), e.def());
         }
         for (ItemDefs.ItemDef def : ItemDefs.all()) itemModels().basicItem(ModItems.simple(def.id()).get());
         getVariantBuilder(ModBlocks.SKIN_RACK.get()).forAllStates(state -> ConfiguredModel.builder().modelFile(carcass).build());
     }
 
-    /**
-     * A rug is the flat pelt as a block model ({@code block/rug}, textured with the pelt drawn for it) turned to face
-     * the player; the head is drawn by the block entity renderer. The item shows the pelt texture flat. A mob with a
-     * coat-variant pelt ({@link MobDef#rugCoat()}) gets a second model for {@code coat_variant=true}, and its item switches
-     * to that pelt through the {@code alexsbutchery:coat_variant} item property (registered in {@code ClientSetup}).
-     */
     private void rug(RugBlock block, MobDef def) {
-        String path = ForgeRegistries.BLOCKS.getKey(block).getPath();
+        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
         ResourceLocation texture = modLoc("block/rug/" + def.rug());
         ModelFile model = models().withExistingParent("block/" + path, modLoc("block/rug")).texture("pelt", texture);
         ModelFile coat = model;
@@ -60,14 +54,12 @@ final class ModBlockStates extends BlockStateProvider {
             item.override().predicate(AlexsButchery.id("coat_variant"), 1).model(coatItem).end();
         }
         ModelFile coatModel = coat;
-        // North-facing is the model as drawn (y 0), the other facings turn from there.
         horizontalBlock(block, state -> state.getValue(RugBlock.COAT) ? coatModel : model, 180);
     }
 
-    private void entity(Block block, ModelFile model, String unusedIcon) {
+    private void entity(Block block, ModelFile model) {
         getVariantBuilder(block).forAllStates(state -> ConfiguredModel.builder().modelFile(model).build());
-        String path = ForgeRegistries.BLOCKS.getKey(block).getPath();
-        // Java owns every context transform, including measured icon fitting. No second hidden scale in JSON.
+        String path = BuiltInRegistries.BLOCK.getKey(block).getPath();
         itemModels().getBuilder(path).parent(new ModelFile.UncheckedModelFile("minecraft:builtin/entity"));
     }
 }

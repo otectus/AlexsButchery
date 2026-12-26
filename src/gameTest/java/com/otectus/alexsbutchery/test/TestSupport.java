@@ -3,26 +3,40 @@ package com.otectus.alexsbutchery.test;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 final class TestSupport {
     static final BlockPos ORIGIN = new BlockPos(2, 1, 2);
@@ -42,31 +56,32 @@ final class TestSupport {
     }
 
     static ItemStack butcheryItem(String path) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation("butchery", path));
-        if (item == null) throw new IllegalStateException("Butchery item missing: " + path);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("butchery", path);
+        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
+        if (item == Items.AIR) throw new IllegalStateException("Butchery item missing: " + path);
         return new ItemStack(item);
     }
 
     static Block butcheryBlock(String path) {
-        Block block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("butchery", path));
-        if (block == null) throw new IllegalStateException("Butchery block missing: " + path);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("butchery", path);
+        Block block = BuiltInRegistries.BLOCK.getOptional(id).orElse(Blocks.AIR);
+        if (block == Blocks.AIR) throw new IllegalStateException("Butchery block missing: " + path);
         return block;
     }
 
     static EntityType<?> alexsMob(String path) {
-        EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("alexsmobs", path));
-        if (type == null) throw new IllegalStateException("Alex's Mobs entity missing: " + path);
-        return type;
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("alexsmobs", path);
+        return BuiltInRegistries.ENTITY_TYPE.getOptional(id)
+                .orElseThrow(() -> new IllegalStateException("Alex's Mobs entity missing: " + path));
     }
 
     /**
-     * A real server player for tests that check advancements: Forge's PlayerAdvancements never awards anything to a
+     * A real server player for tests that check advancements: NeoForge's PlayerAdvancements never awards anything to a
      * FakePlayer. Standing south of the origin in survival.
      */
     static ServerPlayer advancementPlayer(GameTestHelper h) {
-        // The helper's own mock player cannot join under Forge's networking; this one never joins. It borrows a
-        // FakePlayer's connection, which drops every packet, so reward and toast packets go nowhere.
-        ServerPlayer player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), new GameProfile(UUID.randomUUID(), "ButcherRecords"));
+        ServerPlayer player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(),
+                new GameProfile(UUID.randomUUID(), "ButcherRecords"), ClientInformation.createDefault());
         player.connection = player(h).connection;
         player.setGameMode(GameType.SURVIVAL);
         BlockPos pos = h.absolutePos(ORIGIN);
@@ -82,16 +97,38 @@ final class TestSupport {
     /** Right-clicks the block at {@code rel} with the player's main hand. */
     static InteractionResult use(GameTestHelper h, BlockPos rel, Player player) {
         BlockPos pos = h.absolutePos(rel);
-        Vec3 hit = new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.99);
-        return h.getLevel().getBlockState(pos).use(h.getLevel(), player, InteractionHand.MAIN_HAND,
-                new BlockHitResult(hit, Direction.SOUTH, pos, false));
+        Vec3 hitVec = new Vec3(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.99);
+        BlockHitResult hit = new BlockHitResult(hitVec, Direction.SOUTH, pos, false);
+        BlockState state = h.getLevel().getBlockState(pos);
+        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+        ItemInteractionResult itemResult = state.useItemOn(held, h.getLevel(), player, InteractionHand.MAIN_HAND, hit);
+        if (itemResult.consumesAction() || itemResult == ItemInteractionResult.FAIL) {
+            return itemResult.result();
+        }
+        if (itemResult == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return state.useWithoutItem(h.getLevel(), player, hit);
+        }
+        return InteractionResult.PASS;
+    }
+
+    static void enchant(GameTestHelper h, ItemStack stack, ResourceKey<Enchantment> key, int level) {
+        Holder<Enchantment> holder = h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key);
+        stack.enchant(holder, level);
+    }
+
+    static void setCustomTag(ItemStack stack, Consumer<CompoundTag> edit) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, edit);
+    }
+
+    static CompoundTag customTag(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
     }
 
     static List<ItemEntity> items(GameTestHelper h) {
         // Only this test's structure: neighbouring tests in the batch drop their own items a few blocks away.
         BlockPos min = h.absolutePos(BlockPos.ZERO);
         BlockPos max = h.absolutePos(new BlockPos(STRUCTURE_SIZE - 1, STRUCTURE_SIZE - 1, STRUCTURE_SIZE - 1));
-        return h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(min).minmax(new net.minecraft.world.phys.AABB(max)));
+        return h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(min).minmax(new AABB(max)));
     }
 
     static long count(GameTestHelper h, Item item) {
@@ -99,8 +136,8 @@ final class TestSupport {
     }
 
     static long count(GameTestHelper h, ResourceLocation item) {
-        Item resolved = ForgeRegistries.ITEMS.getValue(item);
-        return resolved == null ? 0 : count(h, resolved);
+        Item resolved = BuiltInRegistries.ITEM.getOptional(item).orElse(Items.AIR);
+        return resolved == Items.AIR ? 0 : count(h, resolved);
     }
 
     static void clearItems(GameTestHelper h) {

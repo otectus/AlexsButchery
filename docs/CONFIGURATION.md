@@ -1,15 +1,15 @@
 # Configuration
 
-Alex's Butchery uses two Forge config files—a per-world **server** config and a **client** config—and reads gameplay tool/draining options directly from **Butchery**'s own config so the two mods never disagree.
+Alex's Butchery uses two NeoForge config files—a **server** config and a **client** config—and reads gameplay tool/draining options directly from **Butchery**'s own config so the two mods never disagree.
 
 | File | Location | Applies to | Reload timing |
 |---|---|---|---|
-| **Server** | `<world>/serverconfig/alexsbutchery-server.toml` | Mob eligibility, death placement, ground bleeding, official-addon deferral, cooking-addon compatibility | `[carcasses]` and most `[compat]` options require **world/server restart** (`worldRestart`); `[mobs]` and `compat.debugLogging` apply live |
+| **Server** | `config/alexsbutchery-server.toml` (global defaults) or `<world>/serverconfig/alexsbutchery-server.toml` (per-world override) | Mob eligibility, death placement, ground bleeding, official-addon deferral, cooking-addon compatibility | `[carcasses]` and most `[compat]` options require **world/server restart** (`worldRestart`); `[mobs]` and `compat.debugLogging` apply live |
 | **Client** | `config/alexsbutchery-client.toml` | Render distance, floor tool hints, dropped carcass item visual cap, Carry On grip rendering | Immediate (client only; never read on a server) |
-| **Butchery** | `config/Butchery.toml` | Cleaver-only kills, Farmer's Delight knives (5.3+), instant bleeding, organs, looting, carcass weight, blood puddles, skin drying time | Managed by Butchery |
+| **Butchery** | `config/Butchery.toml` | Cleaver-only kills, Farmer's Delight knives (5.3.1+), instant bleeding, organs, looting, carcass weight, blood puddles, skin drying time | Managed by Butchery |
 
 > [!TIP]
-> To apply the same server settings automatically to every newly created world, place a customized copy of `alexsbutchery-server.toml` inside your instance's `defaultconfigs/` directory.
+> On NeoForge `1.21.1`, `config/alexsbutchery-server.toml` acts as the instance-wide default for every world, while placing a customized `alexsbutchery-server.toml` inside `<world>/serverconfig/` overrides settings for that specific world.
 
 In multiplayer, the server's `alexsbutchery-server.toml` is authoritative and synchronized to clients when they join (`CarcassPolicyNetwork` and `CompatNetwork`). Editing `[carcasses]` or `[compat]` files while a world is already running logs a reminder and keeps the running world's frozen policy until the next restart.
 
@@ -23,7 +23,7 @@ In multiplayer, the server's `alexsbutchery-server.toml` is authoritative and sy
 |---|---|---|---|---|
 | `disabledMobs` | `List<String>` | `[]` | Live | Alex's Mobs creatures that never drop a carcass, by short mob ID (for example `["kangaroo", "void_worm"]`). |
 | `butcherTamedMobs` | `Boolean` | `true` | Live | Whether tamed Alex's Mobs creatures drop carcasses when killed, matching Butchery's tamed wolves and cats. |
-| `replaceMobDrops` | `Boolean` | `true` | Live | When `true`, carcass kills remove the ordinary meat, hide, feathers, horns, bones, ink, and active cooking-addon meat equivalents (raw or cooked by fire) that the carcass yields later. Rare/specialty drops and any stack carrying NBT data are kept. `false` keeps all normal death drops in addition to the carcass. |
+| `replaceMobDrops` | `Boolean` | `true` | Live | When `true`, carcass kills remove the ordinary meat, hide, feathers, horns, bones, ink, and active cooking-addon meat equivalents (raw or cooked by fire) that the carcass yields later. Rare/specialty drops and any stack carrying non-default item components are kept. `false` keeps all normal death drops in addition to the carcass. |
 
 ### `[carcasses]`
 
@@ -79,12 +79,12 @@ With `groundBleedingMobs = []`, you still carry or move a placed moose/bison/rhi
 
 Alex's Butchery does not duplicate Butchery's gameplay toggles—it reads them directly from `config/Butchery.toml`:
 
-- **`[General]` → `Only Cleavers Drop Carcasses`**: When `true`, kills require a cleaver, *Butcher's Touch*, or (if allowed) a Farmer's Delight knife.
+- **`[General]` → `Only Cleavers Drop Carcasses`**: When `true`, kills require a cleaver, *Butcher's Touch*, *Hunter* (ranged weapons), or (if allowed) a Farmer's Delight knife.
 - **`[General]` → `Instant Bleeding`**: Completes all remaining owed 50 mB grate fills immediately on cleaver click.
 - **`[General]` → `Organs`**: Toggles Butchery organ drops (`butchery:blocks/organs_drop_1..3`) at cuts 1–3.
 - **`[General]` → `Looting Enchantment`**: Re-rolls stage and organ tables `1 + LootingLevel` times.
 - **`[General]` → `Weighted Carcasses`**: Enables Slowness I / II when carrying `#butchery:weighted_carcass_l` / `_ll` carcasses.
 - **`[General]` → `Blood Puddle`**: Controls whether missed blood spawns puddles below carcasses.
 - **`[General]` → `Show Hints`**: Master toggle respected by Alex's Butchery's `floorHints`.
-- **`["Farmers Delight Compatibility"]` → `Farmers Delight Knives Drop Carcasses`** *(Butchery 5.3+ only, default `false`)*: Enables Farmer's Delight knives to drop carcasses when `Only Cleavers Drop Carcasses` is `true`. (Butchery 5.2 has no such setting and always treats FD knives as cleavers.)
-- **`[Timings]` → `Skin Drying Time`** *(Butchery 5.3+ only)*: Read by Jade when displaying curing percentages on Butchery's own skin rack.
+- **`["Farmers Delight Compatibility"]` → `Farmers Delight Knives Drop Carcasses`** *(default `false`)*: Enables Farmer's Delight knives (`#farmersdelight:tools/knives`) to drop carcasses when `Only Cleavers Drop Carcasses` is `true`.
+- **`[Timings]` → `Skin Drying Time`**: Read by Jade when displaying curing percentages on Butchery's own skin rack.
