@@ -389,6 +389,11 @@ public final class ClientSmokeTest {
             var marker = new CompoundTag(); marker.putBoolean("ReviewMarker", true);
             floorGallery(level, false);
             trophyGallery(level);
+            boneSerpentFourFacingGallery(level);
+            if (!System.getProperty("alexsbutchery.smoketest.focusMob", "").isEmpty()) {
+                String focus = System.getProperty("alexsbutchery.smoketest.focusMob", "").trim();
+                SHOTS.removeIf(s -> !s.name().contains(focus));
+            }
             ((CarcassBlockEntity) level.getBlockEntity(base.offset(5, 0, 6))).setMobData(marker);
             try {
                 Files.createDirectories(Path.of(OUTPUT));
@@ -418,6 +423,43 @@ public final class ClientSmokeTest {
             // A side view exposes gaps which the front-on trophy gallery cannot show.
             SHOTS.add(new Shot("smoketest_trophy_side_" + def.id(), x - 6.5, z + 1.7, 270F, 0F, -.1));
             i++;
+        }
+    }
+
+    /** Four full-wall Bone Serpent trophy bays (one per horizontal facing): front, oblique and side views per facing. */
+    private static void boneSerpentFourFacingGallery(ServerLevel level) {
+        var def = MobDefs.byId("bone_serpent");
+        int baseX = -36, baseZ = 96;
+        for (int dx = -8; dx <= 32; dx++) for (int dz = -10; dz <= 10; dz++) {
+            level.setBlockAndUpdate(base.offset(baseX + dx, -1, baseZ + dz), Blocks.SPRUCE_PLANKS.defaultBlockState());
+            for (int dy = 0; dy <= 5; dy++) level.setBlockAndUpdate(base.offset(baseX + dx, dy, baseZ + dz), Blocks.AIR.defaultBlockState());
+        }
+        int bay = 0;
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            int wx = baseX + bay++ * 10, wz = baseZ;
+            Direction right = facing.getClockWise();
+            for (int span = -1; span <= 1; span++) for (int dy = 0; dy <= 2; dy++) {
+                level.setBlockAndUpdate(base.offset(wx + right.getStepX() * span, dy, wz + right.getStepZ() * span),
+                        Blocks.SPRUCE_PLANKS.defaultBlockState());
+            }
+            BlockPos mountAt = base.offset(wx + facing.getStepX(), 1, wz + facing.getStepZ());
+            level.setBlockAndUpdate(mountAt, ModBlocks.of(def).mount().get().defaultBlockState().setValue(HeadBlock.FACING, facing));
+            String f = facing.getName();
+            double mx = wx + facing.getStepX(), mz = wz + facing.getStepZ();
+            float outYaw = facing.toYRot();
+            // Front view looking straight toward the plaque against its full 3x3 wall
+            SHOTS.add(new Shot("smoketest_bone_serpent_mount_" + f + "_front",
+                    mx + facing.getStepX() * 3.8, mz + facing.getStepZ() * 3.8, outYaw + 180F, 6F, 1.35));
+            // Side profile perpendicular to the wall so skull-to-plaque contact is directly visible
+            SHOTS.add(new Shot("smoketest_bone_serpent_mount_" + f + "_side",
+                    mx + right.getStepX() * 3.6 + facing.getStepX() * 0.6,
+                    mz + right.getStepZ() * 3.6 + facing.getStepZ() * 0.6,
+                    right.toYRot() + 180F, 2F, 1.15));
+            // Oblique 45-degree view showing skull, horns, jaw and plaque against the full wall
+            SHOTS.add(new Shot("smoketest_bone_serpent_mount_" + f + "_oblique",
+                    mx + facing.getStepX() * 2.9 + right.getStepX() * 2.6,
+                    mz + facing.getStepZ() * 2.9 + right.getStepZ() * 2.6,
+                    outYaw + 180F + 40F, 10F, 1.55));
         }
     }
 
@@ -822,6 +864,9 @@ public final class ClientSmokeTest {
             var profile = com.otectus.alexsbutchery.client.pose.PoseProfiles.get(def);
             CarcassModels.Shape shape = handle.shape(null);
             if (def.hasHead() && !shape.parts().containsKey(profile.headRoot)) noHead.add(def.id() + "(" + profile.headRoot + ")");
+            for (String attachment : profile.headAttachment) {
+                if (!shape.parts().containsKey(attachment)) noHead.add(def.id() + "(head_attachment:" + attachment + ")");
+            }
             ResourceLocation texture = shape.texture();
             if (StageTextures.get(texture, StageTextures.Look.SKINNED).equals(texture)) noTexture.add(def.id());
         }

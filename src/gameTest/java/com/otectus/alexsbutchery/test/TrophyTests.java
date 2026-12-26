@@ -296,6 +296,92 @@ public final class TrophyTests {
         h.succeed();
     }
 
+    /**
+     * Full Bone Serpent carcass -> harvested head -> Butchery taxidermy table -> 4-facing wall mount test.
+     * Verifies the 18-pixel-wide cranium reaches the 15/16 plaque wood backing and stays centered vertically on the
+     * regular plaque in NORTH, SOUTH, EAST, and WEST orientations, with matching raycast selection and plaque collision.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void boneSerpentCarcassTaxidermyAndFourWallFacingsAlignWithPlaque(GameTestHelper h) {
+        MobDef serpent = MobDefs.byId("bone_serpent");
+        var player = player(h);
+        BlockPos carcassPos = new BlockPos(0, 1, 0);
+        h.setBlock(carcassPos, ModBlocks.of(serpent).carcass().get().defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, butcheryItem("iron_cleaver"));
+        use(h, carcassPos, player);
+        ItemStack harvestedHead = only(h, ModItems.of(serpent).head().get());
+        clearItems(h);
+
+        BlockPos tablePos = new BlockPos(0, 1, 4);
+        h.setBlock(tablePos, butcheryBlock("taxidermy_table").defaultBlockState());
+        IItemHandlerModifiable table = (IItemHandlerModifiable) h.getBlockEntity(tablePos)
+                .getCapability(ForgeCapabilities.ITEM_HANDLER)
+                .orElseThrow(() -> new GameTestAssertException("the taxidermy table has no item handler"));
+        table.setStackInSlot(0, new ItemStack(Items.WHEAT, 1));
+        table.setStackInSlot(1, harvestedHead);
+        table.setStackInSlot(2, butcheryItem(serpent.mount().butcheryMount));
+
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(table.getStackInSlot(3).is(ModItems.of(serpent).mount().get()),
+                        "taxidermy table crafted bone_serpent_head_mount, got " + table.getStackInSlot(3)))
+                .thenExecute(() -> {
+                    ItemStack craftedMount = table.getStackInSlot(3).copy();
+                    var placer = TestSupport.advancementPlayer(h);
+                    BlockPos pillar = new BlockPos(2, 2, 2);
+                    h.setBlock(pillar, Blocks.SPRUCE_PLANKS.defaultBlockState());
+                    for (Direction facing : Direction.Plane.HORIZONTAL) {
+                        BlockPos mountRel = pillar.relative(facing);
+                        BlockPos mountAbs = h.absolutePos(mountRel);
+                        placer.setItemInHand(InteractionHand.MAIN_HAND, craftedMount.copy());
+                        ProcessSafetyTests.useItemOn(h, placer, pillar, facing);
+                        BlockState state = h.getBlockState(mountRel);
+                        h.assertTrue(state.is(ModBlocks.of(serpent).mount().get()) && state.getValue(HeadBlock.FACING) == facing,
+                                "placed bone_serpent_head_mount facing " + facing + ", got " + state);
+
+                        List<AABB> boxes = CarcassBounds.boxes(state, h.getLevel(), mountAbs);
+                        // The 18-pixel-wide Bone Serpent cranium (1.125 blocks + 2/32 tolerance = 1.1875 blocks) is the
+                        // only box wider than 1.0 block transversely (horns are <=0.75 wide, regular plaque is 0.875 wide).
+                        AABB cranium = boxes.stream()
+                                .filter(b -> (facing.getAxis() == Direction.Axis.Z ? b.getXsize() : b.getZsize()) > 1.0)
+                                .findFirst()
+                                .orElseThrow(() -> new GameTestAssertException("missing Bone Serpent cranium box for " + facing + ": " + boxes));
+                        double rearContact = switch (facing) {
+                            case NORTH -> cranium.maxZ;
+                            case SOUTH -> 1.0 - cranium.minZ;
+                            case EAST -> 1.0 - cranium.minX;
+                            case WEST -> cranium.maxX;
+                            default -> throw new IllegalStateException();
+                        };
+                        h.assertTrue(rearContact >= HeadMountBlock.FACE - 0.001,
+                                "Bone Serpent cranium fails to reach plaque wood (" + HeadMountBlock.FACE + ") facing "
+                                        + facing + ": rear=" + rearContact + ", cranium=" + cranium);
+                        h.assertTrue(Math.abs(cranium.getCenter().y - 0.5) <= 0.05,
+                                "Bone Serpent cranium is not vertically centered on plaque facing "
+                                        + facing + ": centerY=" + cranium.getCenter().y + ", cranium=" + cranium);
+                        h.assertTrue(state.getCollisionShape(h.getLevel(), mountAbs)
+                                        .equals(HeadMountBlock.plaque(serpent.mount(), facing)),
+                                "collision remains strictly the wall plaque facing " + facing);
+
+                        // Raycast selection hits the protruding snout outside the trophy block.
+                        Vec3 snoutTarget = Vec3.atCenterOf(mountAbs).add(
+                                facing.getStepX() * 0.9, 0.0, facing.getStepZ() * 0.9);
+                        Vec3 sideOffset = facing.getAxis() == Direction.Axis.Z ? new Vec3(2.5, 0, 0) : new Vec3(0, 0, 2.5);
+                        BlockHitResult pick = CarcassTargeting.pick(
+                                h.getLevel(), snoutTarget.add(sideOffset), snoutTarget.subtract(sideOffset), player);
+                        h.assertTrue(pick != null && pick.getBlockPos().equals(mountAbs),
+                                "protruding Bone Serpent snout is targetable facing " + facing + ", got " + pick);
+                    }
+                    clearItems(h);
+                    h.setBlock(pillar, Blocks.AIR.defaultBlockState());
+                    long droppedMounts = TestSupport.items(h).stream()
+                            .filter(e -> e.getItem().is(ModItems.of(serpent).mount().get()))
+                            .mapToInt(e -> e.getItem().getCount()).sum();
+                    h.assertTrue(droppedMounts == 4, "breaking central wall pillar drops all 4 Bone Serpent trophies, got " + droppedMounts);
+                    clearItems(h);
+                })
+                .thenSucceed();
+    }
+
     // ---- anatomy and loot ----------------------------------------------------------------------------------------
 
     /** A tuskless elephant and a moose that has shed its antlers give no tusks or antlers; others as before. */

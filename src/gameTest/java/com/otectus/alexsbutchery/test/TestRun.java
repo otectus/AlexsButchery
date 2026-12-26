@@ -89,6 +89,14 @@ public final class TestRun {
         expected.forEach((mod, present) -> {
             if (ModList.get().isLoaded(mod) != present) wrong.add(mod + (present ? " missing" : " loaded"));
         });
+        String expectedCarryOn = System.getProperty("alexsbutchery.test.expectedCarryOnVersion", "").trim();
+        if (!expectedCarryOn.isEmpty()) {
+            String actualCarryOn = ModList.get().getModContainerById("carryon")
+                    .map(c -> c.getModInfo().getVersion().toString()).orElse("absent");
+            if (!expectedCarryOn.equals(actualCarryOn)) {
+                wrong.add("carryon version " + actualCarryOn + " (expected " + expectedCarryOn + ")");
+            }
+        }
         h.assertTrue(wrong.isEmpty(), "optional mods differ from this run's flags: " + wrong);
         h.succeed();
     }

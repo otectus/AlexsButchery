@@ -11,6 +11,9 @@
   "cut_2": [],
   "hide": [],
   "head_root": "head",
+  "head_attachment": [
+    "headtop"
+  ],
   "lying": {
     "roll": 0,
     "pitch": 0,

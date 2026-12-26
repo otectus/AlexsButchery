@@ -8,10 +8,12 @@ import com.otectus.alexsbutchery.compat.profile.CompatProfile;
 import com.otectus.alexsbutchery.compat.profile.CountRange;
 import com.otectus.alexsbutchery.compat.profile.GroupSpec;
 import com.otectus.alexsbutchery.compat.profile.ProviderSelection;
+import com.otectus.alexsbutchery.config.ClientConfig;
 import com.otectus.alexsbutchery.config.ServerConfig;
 import com.otectus.alexsbutchery.def.Drop;
 import com.otectus.alexsbutchery.def.MobDef;
 import com.otectus.alexsbutchery.def.MobDefs;
+import com.otectus.alexsbutchery.mixin.compat.CarryOnGate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -20,10 +22,14 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
@@ -67,6 +73,7 @@ public final class CompatCommands {
                     : tr("provider.disabled", ProviderNames.name(p.provider()), p.provider(), p.version());
             lines.add(text.withStyle(p.installed() && p.enabled() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         }
+        lines.add(carryOnStatus(context.getSource()));
         lines.add(tr("settings", state.policy().describe() + ", replaceMobDrops=" + ServerConfig.REPLACE_MOB_DROPS.get()).withStyle(ChatFormatting.GRAY));
         lines.add(tr("files", state.profiles().profiles().size(), state.profiles().selections().size(), state.profiles().disabled().size(),
                 packs(state.profiles().sources().values())).withStyle(ChatFormatting.GRAY));
@@ -178,6 +185,36 @@ public final class CompatCommands {
     private static String packs(java.util.Collection<String> packs) {
         List<String> distinct = packs.stream().distinct().sorted().toList();
         return distinct.isEmpty() ? "no pack" : String.join(", ", distinct);
+    }
+
+    private static Component carryOnStatus(CommandSourceStack source) {
+        String serverVersion = ModList.get().getModContainerById("carryon")
+                .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
+        boolean localClientHost = FMLEnvironment.dist == Dist.CLIENT
+                && (source.getEntity() == null
+                || (source.getEntity() instanceof Player player
+                && source.getServer().isSingleplayerOwner(player.getGameProfile())));
+        if (!localClientHost) {
+            // A dedicated server (or LAN host answering a remote player) cannot observe a remote client's visual gate.
+            return (serverVersion == null
+                    ? tr("carryon.server_absent")
+                    : tr("carryon.server_only", serverVersion)).withStyle(ChatFormatting.GRAY);
+        }
+        CarryOnGate.Result gate = CarryOnGate.result();
+        if (!gate.installed() && serverVersion == null) {
+            return tr("carryon.absent").withStyle(ChatFormatting.GRAY);
+        }
+        boolean presentationEnabled = ClientConfig.CARRY_ON_PRESENTATION.get();
+        if (gate.active() && presentationEnabled) {
+            return tr("carryon.client_active", gate.version(), gate.adapter().id(), gate.state().label(), gate.fallback())
+                    .withStyle(ChatFormatting.GREEN);
+        }
+        if (gate.active()) {
+            return tr("carryon.client_disabled", gate.version(), gate.adapter().id(), gate.fallback())
+                    .withStyle(ChatFormatting.GRAY);
+        }
+        return tr("carryon.client_fallback", gate.version(), gate.state().label(), gate.reason(), gate.fallback())
+                .withStyle(ChatFormatting.YELLOW);
     }
 
     /** {@code commands.alexsbutchery.compat.<key>}; data such as ids and diagnostic reasons are its arguments. */

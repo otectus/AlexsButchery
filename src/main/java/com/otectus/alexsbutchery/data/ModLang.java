@@ -96,6 +96,12 @@ final class ModLang extends LanguageProvider {
         add(c + "provider.absent", "%s (%s): not installed");
         add(c + "provider.active", "%s (%s): %s, %s active profiles");
         add(c + "provider.disabled", "%s (%s): %s, disabled by compat.disabledProviders");
+        add(c + "carryon.absent", "Carry On (carryon): not installed");
+        add(c + "carryon.server_absent", "Carry On (carryon): not installed on server (visual adapter is client-side)");
+        add(c + "carryon.server_only", "Carry On (carryon): %s on server (carcass state preserved; visual adapter is client-side)");
+        add(c + "carryon.client_active", "Carry On (carryon): %s, client adapter %s (%s; fallback: %s)");
+        add(c + "carryon.client_disabled", "Carry On (carryon): %s, client adapter %s verified (carryOnPresentation=false; using %s)");
+        add(c + "carryon.client_fallback", "Carry On (carryon): %s, client adapter none (%s: %s; using %s)");
         add(c + "settings", "Settings: %s");
         add(c + "files", "%s profiles, %s selections, %s disabled files from %s");
         add(c + "conflict.owned", "Recipe conflict %s: owned by %s");

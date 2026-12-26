@@ -116,8 +116,17 @@ public final class SaveCompatVerify {
                     var geometry = CarcassBounds.geometry(state, level, pos);
                     AABB box = geometry.boxes().stream().max(Comparator.comparingDouble(b -> b.getXsize() * b.getYsize() * b.getZsize())).orElseThrow();
                     Vec3 target = box.getCenter().add(Vec3.atLowerCornerOf(pos));
-                    Vec3 eye = new Vec3(target.x, target.y, pos.getZ() + box.minZ - 2);
-                    var hit = CarcassTargeting.pick(level, eye, eye.add(0, 0, 4.5), player);
+                    Vec3 eye;
+                    Vec3 end;
+                    if (state.getBlock() instanceof com.otectus.alexsbutchery.block.HeadMountBlock) {
+                        var out = state.getValue(com.otectus.alexsbutchery.block.HeadBlock.FACING);
+                        eye = target.add(out.getStepX() * 2.5, 0, out.getStepZ() * 2.5);
+                        end = target.subtract(out.getStepX() * 0.5, 0, out.getStepZ() * 0.5);
+                    } else {
+                        eye = new Vec3(target.x, target.y, pos.getZ() + box.minZ - 2);
+                        end = eye.add(0, 0, 4.5);
+                    }
+                    var hit = CarcassTargeting.pick(level, eye, end, player);
                     checks.put(label + "/selectable", hit != null && hit.getBlockPos().equals(pos));
                     if (state.getBlock() instanceof AbstractCarcassBlock && level.getBlockState(pos.below()).getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
                         checks.put(label + "/lowered_onto_slab", Math.abs(CarcassBounds.groundLevel(level, pos) + .5) < 1E-9

@@ -38,9 +38,10 @@ public final class CarcassBounds {
     /**
      * Bump whenever posing or stage geometry changes what the bounds export writes (CarcassScene, LyingPose,
      * HangingPose, StageGeometry, ModelParts, head and trophy placement), then re-export; the export records it with its
-     * other inputs. 4: heads and head mounts. 5: solid head contact and wall plaque geometry.
+     * other inputs. 4: heads and head mounts. 5: solid head contact and wall plaque geometry. 6: cranium head_attachment
+     * for empty-root horned skulls (bone serpent).
      */
-    public static final int GEOMETRY_REVISION = 5;
+    public static final int GEOMETRY_REVISION = 6;
     /** Snapshot sizes are trusted up to this; Alex's Mobs' own scaled creatures stay far below it. */
     private static final double MAX_SCALE = 4;
     private static final CompoundTag NO_DATA = new CompoundTag();

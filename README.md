@@ -1,6 +1,6 @@
 # Alex's Butchery
 
-[Download 0.2.2](https://github.com/otectus/AlexsButchery/releases/tag/v0.2.2) · [Changelog](CHANGELOG.md)
+[Download 0.2.3](https://github.com/otectus/AlexsButchery/releases/tag/v0.2.3) · [Changelog](CHANGELOG.md) · [NeoForge 1.21.1 Edition](https://github.com/otectus/AlexsButchery/tree/neoforge-1.21.1)
 
 Butchery add-on for Alex's Mobs (Forge 1.20.1), covering 82 of its 90 creatures: every one with something organic to
 butcher (Spectre, Sunbird, Guster, Rocky Roller, Underminer, Enderiophage, Comb Jelly and the plant-like Flutter are left
@@ -18,11 +18,11 @@ that has shed its antlers none. Jade shows the next step for these carcasses and
 Patchouli guide gains an "Alex's Mobs" category, advancements join Butchery's tree, and Farmer's Delight's cutting board
 takes the new meats. With a cooking addon installed, carcasses yield that addon's meats (below).
 
-In 0.2.2, trophy contact is measured from the first solid skull/neck anatomy and the actual wood face, not antlers,
-ears, tusks, flat detail planes or plaque trim. Small trophies use a wall plaque rather than the native tilted tabletop
-stand; plaque collision and selection include the real size and trim. The current bounds export is geometry revision 5;
-the [0.2.2 validation report](docs/0.2.2-head-mount-validation.md) separates its production-logic runtime checks from
-the subsequent package check.
+Trophy contact is measured from the solid skull/neck anatomy (or declared `head_attachment` cranium parts when a head
+root is an empty group with swept-back horns, such as the Bone Serpent) and the actual wood face at `15/16`, not antlers,
+horns, ears, tusks, flat detail planes or plaque trim. Small trophies use a wall plaque rather than the native tilted tabletop
+stand; plaque collision and selection include the real size and trim. The current bounds export is geometry revision 6;
+see [Heads, Trophies & Rugs](docs/TROPHIES_AND_RUGS.md) and the [documentation hub](docs/README.md) for full details.
 
 A carcass keeps what was done to it: picked up while it bleeds or while acid works on it, it carries on where it was put
 down (a carcass requiring a hook waits on the ground until it is hung again), so its blood and acid are paid once. Acid works
@@ -37,6 +37,16 @@ count only when Butchery 5.3's "Farmers Delight Knives Drop Carcasses" is on; th
 under `[Farmers Delight Compatibility]`, off by default. Butchery 5.2 has no such option and treats those knives as
 cleavers, so with 5.2 they always butcher. A refused kill leaves the creature's ordinary drops alone.
 
+## Documentation
+
+Full guides for players, server owners, and modpack authors live in [the documentation hub](docs/README.md):
+
+- [Getting Started](docs/GETTING_STARTED.md) — requirements, controls, and first 10 minutes
+- [Carcass Handling](docs/CARCASS_HANDLING.md) — kills, carrying, hooks, draining, cutting, acid skeletons, and skin racks
+- [Creatures & Yields](docs/CREATURES_AND_YIELDS.md) — all 82 butcherable creatures, stage drops, meats, and skins
+- [Heads, Trophies & Rugs](docs/TROPHIES_AND_RUGS.md) — variant-preserving heads, wall mounts, rugs, and advancements
+- [Commands](docs/COMMANDS.md) · [Configuration](docs/CONFIGURATION.md) · [Compatibility](docs/COMPATIBILITY.md) · [Pack Authors](docs/PACK_AUTHORS.md) · [FAQ](docs/FAQ.md)
+
 ## Carcass size, carrying and death placement
 
 Dropped carcass items retain the dimensions of their placed lying form, including size variants. Inventory icons,
@@ -45,10 +55,13 @@ separate first-person framing. Small creatures remain small. The client option `
 visual cap in blocks (`0` preserves world size); it changes no weight, blood, loot or selection geometry.
 Display contexts added by other Forge mods inherit their declared fallback's presentation.
 
-Carry On is optional. Its Forge 1.20.1 integration reads the carried player's saved block state and `tile` appearance,
-including cut stages, without ticking a preview. Explicit Carry On replacement models take precedence. Set the client
-option `carryOnPresentation = false` to disable the built-in adapter. Existing giant items remain recoverable: being
-placed at death and being unable to hang do not prohibit item recovery or override Carry On's pickup rules.
+Carry On is optional (tested with Forge 1.20.1 builds `2.1.2.7`, `2.1.5` and `2.1.6`). Its pre-mixin capability gate
+verifies Carry On's target bytecode before applying visual hooks: supported builds read each carrier's saved block state
+and `tile` appearance, including cut stages, without ticking a preview, while unrecognized future Carry On builds
+automatically fall back to Carry On's native block rendering with one log notice instead of crashing. Explicit Carry On
+replacement models take precedence. Set the client option `carryOnPresentation = false` to disable the built-in adapter.
+Existing giant items remain recoverable: being placed at death and being unable to hang do not prohibit item recovery or
+override Carry On's pickup rules.
 
 Per-world settings live in `serverconfig/alexsbutchery-server.toml`. Restart/reopen the world after changing them;
 client resource reload does not change server gameplay. Defaults preserve the eight existing block-at-death species.
@@ -100,7 +113,7 @@ other birds game bird, cows Butchery's steaks.
 - **Which addon wins** a product both supply: the world's `serverconfig/alexsbutchery-server.toml`, `[compat]`:
   `providerPriority` (default `["alexsmobsdelight", "alexsdelight"]`), `disabledProviders`, and
   `preferExternalProducts = false` to keep every carcass on this mod's own items. They take effect on restart. A
-  datapack can choose per creature (`docs/compat-profiles.md`, examples in `docs/compat-examples/`).
+  datapack can choose per creature (see [Pack Authors](docs/PACK_AUTHORS.md) and working examples in `docs/compat-examples/`).
 - **Nothing paid twice**: a carcass kill removes from the death drops what the carcass yields again, for that creature
   only: its meat from either addon, raw or cooked by a burning death, and the parts its own death table shares with its
   carcass (the feathers of the birds that drop them, ink, the bones of the bone creatures, maggots, the bunfungus's red
@@ -135,7 +148,7 @@ bleeding handlers are no longer called), so Jade offers no next step for those t
 
 Tested with (Forge 1.20.1, 47.4.23, the lowest the mod accepts): Butchery 5.2, 5.3 and 5.3.1, Alex's Mobs 1.22.9, Citadel 2.6.3 (also the lowest), Farmer's Delight
 1.20.1-1.3.4, Alex's Mobs Delight 1.1.0, Alex's Delight 1.5, Immersive Tanning 1.1.1, Butchery: Alex's Mobs Addon
-1.0.1-BETA, JEI 15.20, Jade 11.13, Patchouli 85, Carry On 2.1.2.7, and in the Ultima pack (Butchery 5.3.1, JEI 15.74). Alex's Delight 1.6
+1.0.1-BETA, JEI 15.20, Jade 11.13, Patchouli 85, Carry On 2.1.2.7, 2.1.5 and 2.1.6, and in the Ultima pack (Butchery 5.3.1, JEI 15.74). Alex's Delight 1.6
 targets NeoForge 1.21.1 and is not supported. Other food mods are not covered unless a datapack profile adds them.
 
 ## Building
@@ -152,7 +165,7 @@ Versions live in `gradle.properties`.
 - The posed anatomy that carcasses, heads and trophies are selected by (`src/main/resources/data/alexsbutchery/carcass_bounds.json`)
   is not data generation output: `... runClient -PsmokeTest -PexportBounds` writes `run/smoketest/carcass_bounds.json`,
   copy it there. `build` fails (`checkCarcassBounds`) when it is missing, malformed, misses a form, or was exported from
-  other poses, a different geometry revision (currently 5), Alex's Mobs or Citadel.
+  other poses, a different geometry revision (currently 6), Alex's Mobs or Citadel.
 - `... runGameTestServer -PnativeProbe` (once per Butchery version, with `-Pbutchery_artifact=butchery-5.3-forge` for 5.3),
   then `python3 tools/native_butchery_table.py run-gametest/native-butchery-walk-5.*.json run-gametest/native-skin-rack-5.*.json`
   - re-record Butchery's own carcass and rack behaviour for Jade (`src/main/resources/data/alexsbutchery/native_butchery.json`)
@@ -215,7 +228,5 @@ with one warning per resource reload. `F3+T`, disconnect and world changes clear
 
 `runClient -PsmokeTest -PitemReview` renders every registered form in all nine item contexts and writes matched
 `run/screenshots/item_before_*.png` / `item_after_*.png` contact sheets. The before images reconstruct the captured
-pre-fix source transforms. `-PwithCarryOn -PcarryReview` exercises the optional adapter; see the
-[0.2.2 head-mount validation report](docs/0.2.2-head-mount-validation.md) for the current package and head-contact
-evidence, and the [0.2.1 validation report](docs/0.2.1-carcass-validation.md) for its historical artifact versions
-and completed runtime checks.
+pre-fix source transforms. `-PwithCarryOn -PcarryReview` exercises the optional adapter; see [CHANGELOG.md](CHANGELOG.md)
+for release validation summaries.

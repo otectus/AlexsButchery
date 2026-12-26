@@ -104,6 +104,15 @@ final class CompatClientChecks {
             boolean expected = Boolean.parseBoolean(part.substring(eq + 1).trim());
             if (ModList.get().isLoaded(mod) != expected) wrong.put(mod, expected);
         }
+        String expectedCarryOn = System.getProperty("alexsbutchery.test.expectedCarryOnVersion", "").trim();
+        if (!expectedCarryOn.isEmpty()) {
+            String actualCarryOn = ModList.get().getModContainerById("carryon")
+                    .map(c -> c.getModInfo().getVersion().toString()).orElse("absent");
+            if (!expectedCarryOn.equals(actualCarryOn)) {
+                checks.put(prefix + "carryon_version_mismatch", actualCarryOn + "!=" + expectedCarryOn);
+                return false;
+            }
+        }
         if (!wrong.isEmpty()) checks.put(prefix + "optional_mods_wrong", wrong.toString());
         return !raw.isEmpty() && wrong.isEmpty();
     }

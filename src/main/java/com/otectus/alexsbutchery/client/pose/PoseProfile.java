@@ -51,6 +51,8 @@ public final class PoseProfile {
     public Set<String> cut2 = new LinkedHashSet<>();
     /** The part a trophy shows; defaults to the first head part or a part named "head". */
     public String headRoot = "head";
+    /** Optional cranium/neck child part(s) used to seat an empty-root head on a wall plaque without horns or hinged jaws. */
+    public Set<String> headAttachment = new LinkedHashSet<>();
     /** A pelt rug's head: lift above the floor and downward tilt, on top of {@link #headOffset}. */
     public float rugHeadLift = 0F;
     public float rugHeadPitch = 12F;
@@ -136,6 +138,7 @@ public final class PoseProfile {
         p.headScale = GsonHelper.getAsFloat(json, "head_scale", p.headScale);
         p.headOffset = vec(json, "head_offset", p.headOffset);
         p.headRoot = GsonHelper.getAsString(json, "head_root", p.headRoot);
+        p.headAttachment = names(json, "head_attachment");
         if (json.has("rug")) {
             JsonObject rug = GsonHelper.getAsJsonObject(json, "rug");
             p.rugHeadLift = GsonHelper.getAsFloat(rug, "lift", p.rugHeadLift);

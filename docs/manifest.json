@@ -1,0 +1,91 @@
+{
+  "project_slug": "alexs-butchery",
+  "project_title": "Alex's Butchery",
+  "mod_id": "alexsbutchery",
+  "publish_to_site": true,
+  "versions": ["1.20.1", "1.21.1"],
+  "loaders": ["Forge", "NeoForge"],
+  "guides": [
+    {
+      "file": "GETTING_STARTED.md",
+      "slug": "alexs-butchery-getting-started",
+      "title": "Alex's Butchery: Getting Started",
+      "nav_title": "Getting Started",
+      "section": "players",
+      "order": 1,
+      "summary": "Install Alex's Butchery 0.2.3 on Forge 1.20.1 or NeoForge 1.21.1, review required and optional dependencies, controls, and walk through your first 10 minutes of hunting and butchering."
+    },
+    {
+      "file": "CARCASS_HANDLING.md",
+      "slug": "alexs-butchery-carcass-handling",
+      "title": "Alex's Butchery: Carcass Handling",
+      "nav_title": "Carcass Handling",
+      "section": "players",
+      "order": 2,
+      "summary": "Master cleaver kills, carcass weight, hanging hooks, draining blood grates, skinning, dismemberment, sulfuric acid skeletons, and curing skins on the rack."
+    },
+    {
+      "file": "CREATURES_AND_YIELDS.md",
+      "slug": "alexs-butchery-creatures-and-yields",
+      "title": "Alex's Butchery: Creatures & Yields",
+      "nav_title": "Creatures & Yields",
+      "section": "players",
+      "order": 3,
+      "summary": "Complete stage-by-stage yield tables for all 82 butcherable Alex's Mobs creatures, 8 excluded mobs, 23 meat families, 32 skins, and 5 special drops."
+    },
+    {
+      "file": "TROPHIES_AND_RUGS.md",
+      "slug": "alexs-butchery-trophies-and-rugs",
+      "title": "Alex's Butchery: Heads, Trophies & Rugs",
+      "nav_title": "Heads, Trophies & Rugs",
+      "section": "players",
+      "order": 4,
+      "summary": "Preserve mob variants on 62 severed heads, mount wall trophies at Butchery's taxidermy table, craft 4 pelt rugs, and unlock all 7 advancements."
+    },
+    {
+      "file": "COMMANDS.md",
+      "slug": "alexs-butchery-commands",
+      "title": "Alex's Butchery: Commands",
+      "nav_title": "Commands",
+      "section": "pack-makers",
+      "order": 5,
+      "summary": "Use /alexsbutchery compat status, validate, and explain to inspect active compatibility rules, provider chains, recipe conflicts, and death-drop suppression."
+    },
+    {
+      "file": "CONFIGURATION.md",
+      "slug": "alexs-butchery-configuration",
+      "title": "Alex's Butchery: Configuration",
+      "nav_title": "Configuration",
+      "section": "pack-makers",
+      "order": 6,
+      "summary": "Complete reference for alexsbutchery-server.toml, alexsbutchery-client.toml, defaultconfigs, restart timing, and upstream Butchery.toml options."
+    },
+    {
+      "file": "COMPATIBILITY.md",
+      "slug": "alexs-butchery-compatibility",
+      "title": "Alex's Butchery: Compatibility",
+      "nav_title": "Compatibility",
+      "section": "pack-makers",
+      "order": 7,
+      "summary": "Integration details for Butchery 5.2/5.3, Farmer's Delight, Alex's Mobs Delight, Alex's Delight, Immersive Tanning, Carry On, JEI, Jade, and Patchouli."
+    },
+    {
+      "file": "PACK_AUTHORS.md",
+      "slug": "alexs-butchery-pack-authors",
+      "title": "Alex's Butchery: Pack Authors",
+      "nav_title": "Pack Authors",
+      "section": "pack-makers",
+      "order": 8,
+      "summary": "Create compat_profiles datapacks (schema v1), override stage loot tables, customize tags and advancements, and tune pose/presentation resource packs."
+    },
+    {
+      "file": "FAQ.md",
+      "slug": "alexs-butchery-faq",
+      "title": "Alex's Butchery: FAQ & Troubleshooting",
+      "nav_title": "FAQ & Troubleshooting",
+      "section": "players",
+      "order": 9,
+      "summary": "Troubleshooting answers for carcass drops, hooks, paused bleeding, cooking addon items, JEI sync, Carry On presentation, and reporting issues."
+    }
+  ]
+}

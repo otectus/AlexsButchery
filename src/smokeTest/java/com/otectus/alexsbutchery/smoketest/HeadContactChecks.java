@@ -72,19 +72,60 @@ final class HeadContactChecks {
         double wood = wood(board, facing);
         if (Math.abs(rear(skull, facing) - wood) > EPSILON)
             failures.add(label + ":skull-not-on-wood:" + rear(skull, facing) + ":expected:" + wood);
+        double boardLow = facing.getAxis() == Direction.Axis.Z ? board.minX : board.minZ;
+        double boardHigh = facing.getAxis() == Direction.Axis.Z ? board.maxX : board.maxZ;
+        if (!head.touchesBoardFace(facing, wood, boardLow, boardHigh, board.minY, board.maxY))
+            failures.add(label + ":no-solid-contact-on-board-face:" + board);
         if (!HeadMountBlock.plaque(def.mount(), facing).bounds().contains(board.getCenter()))
             failures.add(label + ":board-outside-plaque-envelope:" + board);
     }
 
-    /** First emitted solid cube is the authored skull/neck; an empty/plane root (Cosmaw) uses all solid descendants. */
+    /**
+     * First emitted solid cube is the authored skull/neck; an empty/plane root uses {@code head_attachment} when the
+     * profile separates the cranium from horns/hinged jaws (Bone Serpent), or all solid descendants otherwise (Cosmaw).
+     */
     private static AABB skull(com.otectus.alexsbutchery.def.MobDef def, CompoundTag data, Cubes head) {
         var shape = CarcassModels.get(def.entity()).shape(data);
         var profile = PoseProfiles.get(def);
         var part = shape.parts().get(profile.headRoot);
         if (part == null) for (var entry : shape.parts().entrySet()) if (profile.isHead(entry.getKey())) { part = entry.getValue(); break; }
-        boolean rootSolid = part != null && part.raw() instanceof com.github.alexthe666.citadel.client.model.AdvancedModelBox box
-                && box.cubeList.stream().anyMatch(c -> c.posX1 != c.posX2 && c.posY1 != c.posY2 && c.posZ1 != c.posZ2);
-        return rootSolid ? head.firstSolid() : head.solidBounds();
+        if (part != null && part.raw() instanceof com.github.alexthe666.citadel.client.model.AdvancedModelBox root) {
+            if (!profile.headAttachment.isEmpty()) {
+                int[] cursor = {0};
+                AABB[] matched = {null};
+                collectNamedAttachment(root, profile.headAttachment, false, head, cursor, matched);
+                if (matched[0] != null) return matched[0];
+            }
+            if (hasSolidCube(root)) return head.firstSolid();
+        }
+        return head.solidBounds();
+    }
+
+    private static void collectNamedAttachment(com.github.alexthe666.citadel.client.model.AdvancedModelBox box,
+                                               java.util.Set<String> names, boolean active, Cubes head,
+                                               int[] cursor, AABB[] matched) {
+        if (!box.showModel) return;
+        boolean include = active || (box.boxName != null && names.contains(box.boxName));
+        if (box.cubeList != null) {
+            for (int i = 0; i < box.cubeList.size(); i++) {
+                int idx = cursor[0]++;
+                if (include && idx < head.cubes.size() && Cubes.solid(head.cubes.get(idx))) {
+                    AABB cubeBounds = Cubes.bounds(head.cubes.get(idx));
+                    matched[0] = matched[0] == null ? cubeBounds : matched[0].minmax(cubeBounds);
+                }
+            }
+        }
+        if (box.childModels != null) {
+            for (var child : box.childModels) {
+                if (child instanceof com.github.alexthe666.citadel.client.model.AdvancedModelBox c) {
+                    collectNamedAttachment(c, names, include, head, cursor, matched);
+                }
+            }
+        }
+    }
+
+    private static boolean hasSolidCube(com.github.alexthe666.citadel.client.model.AdvancedModelBox box) {
+        return box.cubeList != null && box.cubeList.stream().anyMatch(c -> c.posX1 != c.posX2 && c.posY1 != c.posY2 && c.posZ1 != c.posZ2);
     }
 
     private static Cubes renderHead(BlockState state, CompoundTag data, Direction facing) {
@@ -125,6 +166,23 @@ final class HeadContactChecks {
             AABB result = null;
             for (List<Vec3> cube : cubes) if (solid(cube)) result = result == null ? bounds(cube) : result.minmax(bounds(cube));
             return result;
+        }
+        /** Profile-independent physical check: at least one solid head cube meets or spans the wooden board face itself. */
+        boolean touchesBoardFace(Direction facing, double wood, double low, double high, double minY, double maxY) {
+            for (List<Vec3> cube : cubes) {
+                if (!solid(cube)) continue;
+                AABB box = bounds(cube);
+                double cubeLow = facing.getAxis() == Direction.Axis.Z ? box.minX : box.minZ;
+                double cubeHigh = facing.getAxis() == Direction.Axis.Z ? box.maxX : box.maxZ;
+                boolean depthTouches = facing.getAxis() == Direction.Axis.Z
+                        ? box.minZ <= wood + EPSILON && box.maxZ >= wood - EPSILON
+                        : box.minX <= wood + EPSILON && box.maxX >= wood - EPSILON;
+                if (depthTouches && cubeHigh >= low + EPSILON && cubeLow <= high - EPSILON
+                        && box.maxY >= minY + EPSILON && box.minY <= maxY - EPSILON) {
+                    return true;
+                }
+            }
+            return false;
         }
         AABB broadBoard(Direction facing) {
             // Baked block quads are grouped by face direction, not by cuboid. Find the broad wood quad

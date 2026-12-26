@@ -163,6 +163,10 @@ public final class CarcassModels {
             }
             model.prepareMobModel(dummy, 0F, 0F, 0F);
             model.setupAnim(dummy, 0F, 0F, 0F, 0F, 0F);
+            if (((EntityModel<?>) model) instanceof com.github.alexthe666.alexsmobs.client.model.ModelMungus mungus) {
+                // ModelMungus#setupAnim slides its eye toward the live camera using the dummy's spawn yaw.
+                mungus.eye.resetToDefaultPose();
+            }
         }
     }
 

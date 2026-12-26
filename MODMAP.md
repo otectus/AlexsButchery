@@ -8,6 +8,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 | | |
 |---|---|
+| Loader | forge-1.20.1 |
 | Minecraft | 1.20.1 |
 | Forge | 47.4.23 |
 | Java | 17 |
@@ -29,7 +30,7 @@ com.otectus.alexsbutchery.butcher                    15 files
 com.otectus.alexsbutchery.client                     1 file
 com.otectus.alexsbutchery.client.compat              1 file
 com.otectus.alexsbutchery.client.compat.carryon      1 file
-com.otectus.alexsbutchery.client.compat.carryon.mixin 2 files
+com.otectus.alexsbutchery.client.compat.carryon.mixin 3 files
 com.otectus.alexsbutchery.client.compat.jei          3 files
 com.otectus.alexsbutchery.client.gui                 1 file
 com.otectus.alexsbutchery.client.mixin               2 files
@@ -43,7 +44,7 @@ com.otectus.alexsbutchery.data                       12 files
 com.otectus.alexsbutchery.def                        10 files
 com.otectus.alexsbutchery.item                       2 files
 com.otectus.alexsbutchery.mixin                      3 files
-com.otectus.alexsbutchery.mixin.compat               1 file
+com.otectus.alexsbutchery.mixin.compat               2 files
 com.otectus.alexsbutchery.recipe                     1 file
 com.otectus.alexsbutchery.registry                   7 files
 ```
@@ -117,7 +118,21 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
+
 ## Current focus
+
+0.2.3 fixes the Carry On 2.1.5/2.1.6 client crash and aligns the Bone Serpent wall trophy: `CarryOnGate` gates
+optional Carry On mixins on the physical client before transformation using installed version metadata and non-loading
+ASM `ClassReader` shape probes (`2.1.2.7-baked-model` via `CarriedObjectRenderMixin` vs `2.1.5-render-block` via
+`CarriedObjectRenderBlockMixin`), falling back to Carry On's native block rendering with one warning on unrecognized
+future releases. `CarryOnCarcassRenderer` uses one consistent candidate per third-person render, derives scale/height
+compensation from verified contract constants, defensively copies `CarryOnDataCapability` tags, evicts stale previews on
+non-carcass carries and world changes, and restores full `PoseStack` state on mid-render failures; `/alexsbutchery compat status`
+reports side-aware Carry On diagnostics. Pose profiles add `head_attachment` (`"head_attachment": ["headtop"]` on
+`bone_serpent`) so empty-root heads with swept-back horns seat their cranium flush against the `15/16` plaque wood face
+across all four horizontal facings; `ModelMungus` dummy camera-tracking eye drift is neutralized, and the bundled
+anatomy export is revision 6.
 
 0.2.2 corrects head and trophy contact: trophy skulls meet the wood face behind the plaque in every facing; the first
 solid skull/neck anchor ignores root-owned antlers and descendant ears/tusks, while an empty Cosmaw mouth root falls back
@@ -160,6 +175,7 @@ reviewed for all 82 mobs.
 - [x] Performance pass (frame time and targeting benchmark, `-PperfBench`), old-save fixture (`-PsaveCompat`), Ultima pack test
 - [x] 0.2.1 review fixes (AB-01..AB-18)
 - [x] 0.2.2 head-contact fixes: all 62 head species checked across facings/geometry variants, side-view galleries, release jar
+- [x] 0.2.3 Carry On 2.1.5/2.1.6 adapter + pre-mixin ASM gate, Bone Serpent `head_attachment` cranium alignment, revision 6 bounds export
 
 ## Decisions
 

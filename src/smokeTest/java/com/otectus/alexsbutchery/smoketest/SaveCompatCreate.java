@@ -132,8 +132,17 @@ public final class SaveCompatCreate {
         CompoundTag lime = marker.copy(); lime.putInt("Variant", 2);
         place.apply(carcass("mantis_shrimp", 0, Direction.NORTH), lime);
         place.apply(carcass("mantis_shrimp", 0, Direction.SOUTH), marker);
+        // Wall-mounted Bone Serpent trophies in all four horizontal facings for 0.2.2 -> 0.2.3 mount upgrade checks.
+        for (Direction mountFacing : Direction.Plane.HORIZONTAL) {
+            BlockPos mountPos = base.offset(9 * slot[0]++, 1, 0);
+            BlockPos wallPos = mountPos.relative(mountFacing.getOpposite());
+            level.setBlockAndUpdate(wallPos, Blocks.SPRUCE_PLANKS.defaultBlockState());
+            level.setBlockAndUpdate(mountPos, ModBlocks.of(MobDefs.byId("bone_serpent")).mount().get()
+                    .defaultBlockState().setValue(HeadBlock.FACING, mountFacing));
+            ((CarcassBlockEntity) level.getBlockEntity(mountPos)).setMobData(marker);
+        }
 
-        for (int i = 0; i < slot[0]; i++) for (int dy : new int[]{0, 2, 5}) {
+        for (int i = 0; i < slot[0]; i++) for (int dy : new int[]{0, 1, 2, 5}) {
             BlockPos pos = base.offset(9 * i, dy, 0);
             if (!(level.getBlockEntity(pos) instanceof CarcassBlockEntity be)) continue;
             JsonObject entry = new JsonObject();

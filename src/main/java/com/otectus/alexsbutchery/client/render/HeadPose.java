@@ -36,7 +36,7 @@ final class HeadPose {
                 head.render(new PoseStack(), visible, 15728880, 0);
                 if (head.raw() instanceof AdvancedModelBox box) {
                     ModelParts.solidBounds(box, new PoseStack(), solid);
-                    ModelParts.skullBounds(box, new PoseStack(), skull);
+                    ModelParts.skullBounds(box, profile.headAttachment, new PoseStack(), skull);
                 }
             });
             Vec3 centre = visible.bounds().getCenter();

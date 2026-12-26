@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 — 2026-12-25
+
+Carry On `2.1.5` / `2.1.6` compatibility fix, safe pre-mixin capability gating for future Carry On updates, and Bone Serpent wall-mount alignment.
+
+- Fixed a client world-render crash (`MixinTransformerError` / `InjectionError` on `CarriedObjectRender`) with Carry On `2.1.5` and `2.1.6` on Forge `1.20.1`, where upstream replaced `CarryRenderHelper.renderBakedModel` with `CarryRenderHelper.renderBlock`. Both `2.1.2.7` and `2.1.5` / `2.1.6` now render custom carried carcasses in first and third person.
+- Added a physical-client pre-mixin capability and bytecode-shape gate (`CarryOnGate`) before Carry On mixins are applied. Unrecognized or altered future Carry On builds now leave the optional visual adapter unapplied, log one diagnostic warning, and preserve Carry On's native block pickup and placement instead of crashing launch or world entry.
+- Hardened Carry On carcass rendering against `CarryOnDataCapability` in-place tag mutation, non-carcass carry switches, world changes, and mid-render exceptions (restoring complete `PoseStack` matrices and the native fallback frame). `/alexsbutchery compat status` now reports Carry On's installed version, adapter gate result, and side-aware presentation status.
+- Fixed the Bone Serpent head mount (`alexsbutchery:bone_serpent_head_mount`) floating nearly a block off its wall plaque: pose profiles now support explicit `head_attachment` cranium parts (`"head_attachment": ["headtop"]` on `bone_serpent`) when a model's `head` root is an empty group with backward-swept horns. Bone Serpent skulls now sit flush against the `15/16` plaque wood backing and centered vertically across all four horizontal wall facings, including mounts placed in existing `0.2.2` worlds.
+- Neutralized live-camera eyeball tracking on unticked Mungus carcass dummies so resting poses and bounds exports remain deterministic across spawn seeds and camera heights. Regenerated `carcass_bounds.json` at geometry revision `6`.
+
 ## 0.2.2 — 2026-11-17
 
 Head and trophy contact now follows the rendered solid anatomy and the actual wall plaque.

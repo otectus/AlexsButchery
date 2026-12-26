@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Finds the named parts of an entity model so stages can hide them (head removed, limbs cut) or draw one alone (a
@@ -221,7 +222,41 @@ public final class ModelParts {
 
     /** Donor head roots author the skull/neck first; later cubes can be solid antlers (notably moose). */
     public static void skullBounds(AdvancedModelBox box, PoseStack pose, ModelBounds mesh) {
-        solidBounds(box, pose, mesh, false, true);
+        skullBounds(box, Set.of(), pose, mesh);
+    }
+
+    /**
+     * Measures the solid skull/neck contact geometry in {@code box}'s frame. When {@code attachmentParts} is non-empty
+     * (for an empty group root such as {@code ModelBoneSerpentHead} whose sibling children mix horns, cranium and hinged
+     * jaw), only those named cranium descendants contribute.
+     */
+    public static void skullBounds(AdvancedModelBox box, Set<String> attachmentParts, PoseStack pose, ModelBounds mesh) {
+        if (attachmentParts.isEmpty()) {
+            solidBounds(box, pose, mesh, false, true);
+        } else {
+            attachmentBounds(box, attachmentParts, false, pose, mesh);
+        }
+    }
+
+    private static void attachmentBounds(AdvancedModelBox box, Set<String> names, boolean matched, PoseStack pose, ModelBounds mesh) {
+        if (!box.showModel) return;
+        boolean include = matched || (box.boxName != null && names.contains(box.boxName));
+        pose.pushPose();
+        try {
+            box.translateAndRotate(pose);
+            if (include && box.cubeList != null) {
+                for (var cube : box.cubeList) {
+                    if (cube.posX1 == cube.posX2 || cube.posY1 == cube.posY2 || cube.posZ1 == cube.posZ2) continue;
+                    CubeVisibility.measure(cube, pose, mesh);
+                }
+            }
+            if (!box.scaleChildren) pose.scale(1 / box.scaleX, 1 / box.scaleY, 1 / box.scaleZ);
+            if (box.childModels != null) {
+                for (var child : box.childModels) {
+                    if (child instanceof AdvancedModelBox advanced) attachmentBounds(advanced, names, include, pose, mesh);
+                }
+            }
+        } finally { pose.popPose(); }
     }
 
     private static void solidBounds(AdvancedModelBox box, PoseStack pose, ModelBounds mesh, boolean children, boolean firstSolid) {

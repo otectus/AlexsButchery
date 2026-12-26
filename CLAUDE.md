@@ -28,10 +28,10 @@ Version numbers live only in `gradle.properties`; `processResources` expands the
   carcass stage, writes `run/screenshots/smoketest_*.png` and `run/smoketest/smoketest-result.json`, then quits
 - Add `-PhangingReview` for attachment checks and the hanging galleries only, including the hook-study room
 - Add `-PitemReview` for every registered mob item form in all nine display contexts, before/after sheets, ground-size and hand galleries.
-- Add `-PwithCarryOn -PcarryReview` for the pinned optional carrier's local/remote callbacks and first/third-person galleries.
-  `-PwithCarryOn` also enables the two-player pickup/place and serialized-session GameTests. The default profile omits it.
+- Add `-PwithCarryOn -PcarryReview` (or `-PwithCarryOn=2.1.2.7|2.1.5|2.1.6`) for the optional carrier's local/remote callbacks and first/third-person galleries.
+  `-PwithCarryOn` also enables the two-player pickup/place, serialized-session and bytecode-gate GameTests. The default profile omits it.
 - Add `-PgeometryReview` for all rug orientations, rendered selection bounds, Laviathan frame interpolation, and real client targeting/butchery. `-PgeometryReload` reopens that saved gallery and checks persistence.
-- `... runClient -PsmokeTest -PexportBounds` exports posed anatomy (carcasses, skeletons, heads, head mounts) to `run/smoketest/carcass_bounds.json`; copy it to `src/main/resources/data/alexsbutchery/carcass_bounds.json` after renderer/profile/dependency changes, then run the geometry review. The export records its inputs (`CarcassBounds.GEOMETRY_REVISION`, currently 5 for solid head contact and wall plaques, Alex's Mobs and Citadel versions, a pose-profile hash); `checkCarcassBounds` (run by `jar` and `check`) and a GameTest fail on a missing, incomplete or stale export: bump the revision when posing, head placement or stage-geometry code changes.
+- `... runClient -PsmokeTest -PexportBounds` exports posed anatomy (carcasses, skeletons, heads, head mounts) to `run/smoketest/carcass_bounds.json`; copy it to `src/main/resources/data/alexsbutchery/carcass_bounds.json` after renderer/profile/dependency changes, then run the geometry review. The export records its inputs (`CarcassBounds.GEOMETRY_REVISION`, currently 6 for `head_attachment` cranium contact, solid head contact and wall plaques, Alex's Mobs and Citadel versions, a pose-profile hash); `checkCarcassBounds` (run by `jar` and `check`) and a GameTest fail on a missing, incomplete or stale export: bump the revision when posing, head placement or stage-geometry code changes.
 - `... runGameTestServer -PnativeProbe` (also with `-Pbutchery_artifact=butchery-5.3-forge`) records Butchery's own carcass handlers (`native-butchery-walk-<version>.json`) and skin rack (`native-skin-rack-<version>.json`) in `run-gametest/`; `python3 tools/native_butchery_table.py run-gametest/native-butchery-walk-5.*.json run-gametest/native-skin-rack-5.*.json` rebuilds `src/main/resources/data/alexsbutchery/native_butchery.json` (Jade for native blocks). `NativeButcheryTests` replays every recorded step on each run.
 - `-PperfBench=<label>` benchmarks frame time and targeting in fixed scenes (`run/smoketest/perf-<label>.json`); `-PsaveCompat=create|verify` writes and checks an old-save fixture; `-PremoteServer=host:port` runs the interaction checks against a dedicated server (dev player `Dev` must be an operator there, beside a second operator and with `spawn-protection` above 0; the run deops `Dev` at its end, so stop the server from its console); `-PcompatWorlds` opens two worlds with different compatibility settings in one client.
 - `... build smokeTestJar` - mod jar + agent jar; `python3 tools/packtest/ultima_pack_test.py` runs them in a copy of the Ultima instance
@@ -75,14 +75,14 @@ client/    ClientSetup, pose/ (PoseProfile JSON per mob id, SegmentChain for mul
            compat/jei/ (Butchering tab, reconciled on runtime start, diffed per creature and stage)
            CarcassVisualState + CarcassPresentation (shared appearance/stage decode and measured item/carrier presentation,
            independent of placed anatomy); CubeVisibility measures actual transformed quad corners for anatomy; HeadPose
-           anchors heads at solid skull/neck geometry and clears on reload; compat/carryon/ (optional client mixins gated
-           by loading list and distribution)
+           anchors heads at solid skull/neck or `head_attachment` cranium geometry and clears on reload; compat/carryon/
+           (optional client mixins gated before transformation by `CarryOnGate` version + ASM bytecode shape checks)
 data/      datagen providers; src/generated/resources comes from here except carcass_bounds.json (the client mesh exporter),
            including ModAdvancements and ModGuideBook (Patchouli pages under assets/butchery/patchouli_books/butchers_guide)
 item/      MobBlockItem (model-rendered carcass, head and trophy items), TrophyData (a head's look carried to mount and rug)
 mixin/     server reach for anatomy picks; TaxidermyResultMixin (decorates Butchery's taxidermy result write with the head's look)
 def/       also ItemDefs: the meats, skins and trophies this mod adds; art/butchery_art.py draws their icons, using art/food_art.py for food;
-           CompatDefs: built-in compatibility profiles, one-way conversions and equivalence tag entries (docs/compat-profiles.md)
+           CompatDefs: built-in compatibility profiles, one-way conversions and equivalence tag entries (docs/PACK_AUTHORS.md)
 ```
 
 ## Key Dependencies
@@ -91,7 +91,7 @@ def/       also ItemDefs: the meats, skins and trophies this mod adds; art/butch
   only. Members newer than 5.2 are read reflectively there, never linked.
 - Alex's Mobs 1.22.9 + Citadel 2.6.3 (Modrinth Maven) - hard dependencies; models are Citadel `AdvancedEntityModel`s
 - JEI - optional, compileOnly
-- Carry On 2.1.2.7 for Forge 1.20.1 - optional, compileOnly; dev runtime only with `-PwithCarryOn`, never bundled.
+- Carry On 2.1.2.7, 2.1.5 or 2.1.6 for Forge 1.20.1 - optional, compileOnly (2.1.6 by default); dev runtime only with `-PwithCarryOn` or `-PwithCarryOn=<version>`, never bundled.
 - Jade (CurseMaven file id) and Patchouli (Modrinth) - optional; compileOnly/runtimeOnly Jade, runtimeOnly Patchouli, so
   dev runs, GameTests and the smoke test load both
 - Farmer's Delight - optional, data only (conditional cutting recipes, knife tag reads); in dev runs only with

@@ -51,6 +51,17 @@ def withFarmersDelight = project.hasProperty('withFarmersDelight') || withAlexsM
 def withImmersiveTanning = project.hasProperty('withImmersiveTanning')
 def withOfficialAddon = project.hasProperty('withOfficialAddon')
 def withCarryOn = project.hasProperty('withCarryOn')
+def carryOnVersions = [
+    '2.1.2.7': carryon_2_1_2_7_modrinth_id,
+    '2.1.5': carryon_2_1_5_modrinth_id,
+    '2.1.6': carryon_2_1_6_modrinth_id
+]
+def withCarryOnValue = project.findProperty('withCarryOn')?.toString()?.trim()
+def requestedCarryOnVersion = (withCarryOnValue && withCarryOnValue != 'true') ? withCarryOnValue : carryon_version
+if (withCarryOn && !carryOnVersions.containsKey(requestedCarryOnVersion)) {
+    throw new GradleException("Unsupported Carry On test version '${requestedCarryOnVersion}'; expected one of ${carryOnVersions.keySet()}")
+}
+def selectedCarryOnModrinthId = carryOnVersions[requestedCarryOnVersion] ?: carryon_modrinth_id
 def withJei = !project.hasProperty('withoutJei')
 def withJade = !project.hasProperty('withoutJade')
 def withPatchouli = !project.hasProperty('withoutPatchouli')
@@ -71,6 +82,7 @@ minecraft {
             property 'alexsbutchery.gametest.farmersDelight', withFarmersDelight.toString()
             // The whole optional mod set of this run (mod=true|false), checked by a GameTest and the smoke test.
             property 'alexsbutchery.test.expectedMods', expectedMods
+            property 'alexsbutchery.test.expectedCarryOnVersion', withCarryOn ? requestedCarryOnVersion : ''
             // -PnativeProbe: also register the development probe of Butchery's own carcass handlers (NativeButcheryProbe),
             // which writes run-gametest/native-butchery-probe-<version>.json.
             property 'alexsbutchery.gametest.nativeProbe', project.hasProperty('nativeProbe').toString()
@@ -85,6 +97,7 @@ minecraft {
                 property 'alexsbutchery.smoketest.hangingReview', project.hasProperty('hangingReview').toString()
                 property 'alexsbutchery.smoketest.geometryReview', (project.hasProperty('geometryReview') || project.hasProperty('geometryReload')).toString()
                 property 'alexsbutchery.smoketest.geometryReload', project.hasProperty('geometryReload').toString()
+                property 'alexsbutchery.smoketest.focusMob', project.findProperty('focusMob')?.toString() ?: ''
                 property 'alexsbutchery.smoketest.exportBounds', project.hasProperty('exportBounds').toString()
                 // -PperfBench[=label]: frame-time and targeting benchmark, run/smoketest/perf-<label>.json (PerfBench).
                 property 'alexsbutchery.smoketest.perfBench', project.hasProperty('perfBench').toString()
@@ -157,11 +170,11 @@ dependencies {
     implementation fg.deobf("maven.modrinth:alexs-mobs:${alexsmobs_modrinth_id}")
     implementation fg.deobf("maven.modrinth:citadel:${citadel_modrinth_id}")
 
-    // Carry On is an optional client integration. Compile against the exact inspected 1.20.1 API, but put it in a
-    // dev run only with -PwithCarryOn; neither it nor MixinExtras is bundled by Alex's Butchery.
-    compileOnly fg.deobf("maven.modrinth:carry-on:${carryon_modrinth_id}")
+    // Carry On is an optional client integration. Use the same selected Modrinth artifact on compileOnly and
+    // runtimeOnly so ForgeGradle's fg.deobf repository never sees two conflicting versions of maven.modrinth:carry-on.
+    compileOnly fg.deobf("maven.modrinth:carry-on:${selectedCarryOnModrinthId}")
     compileOnly "io.github.llamalad7:mixinextras-common:${mixinextras_compile_version}"
-    if (withCarryOn) runtimeOnly fg.deobf("maven.modrinth:carry-on:${carryon_modrinth_id}")
+    if (withCarryOn) runtimeOnly fg.deobf("maven.modrinth:carry-on:${selectedCarryOnModrinthId}")
 
     // Jade finds compat/jade by annotation; Patchouli reads the guide pages we ship under Butchery's book. Both are
     // optional at runtime and loaded in dev so the smoke test and GameTests exercise the integrations.
