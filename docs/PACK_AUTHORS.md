@@ -1,18 +1,22 @@
 # Pack Author Guide
 
-Alex's Butchery uses `pack_format` **`48`** (Minecraft 1.21.1, NeoForge) and `1.21.1` **singular** datapack directory names (`loot_table`, `recipe`, `advancement`, `tags/block`, `tags/item`, `tags/entity_type`). All built-in compatibility profiles, loot tables, tags, recipes, and pose profiles ship inside the mod JAR and can be overridden or extended with standard data packs and resource packs.
+All built-in compatibility profiles, loot tables, tags, recipes, advancements, and pose profiles ship inside the mod JAR and can be overridden or extended with standard data packs and resource packs on both **Forge 1.20.1** and **NeoForge 1.21.1**:
+
+- **Forge 1.20.1**: `pack_format` **`15`** (for both data packs and resource packs), using **plural** vanilla datapack folder names (`loot_tables`, `recipes`, `advancements`, `tags/blocks`, `tags/items`, `tags/entity_types`).
+- **NeoForge 1.21.1**: `pack_format` **`48`** for data packs (or `"pack_format": 34, "neoforge:data_pack_format": 48` in combined packs) and `pack_format` **`34`** for resource packs, using **singular** `1.21.1` vanilla datapack folder names (`loot_table`, `recipe`, `advancement`, `tags/block`, `tags/item`, `tags/entity_type`).
+- **Shared custom schema**: `data/<namespace>/alexsbutchery/compat_profiles/<path>.json` and `assets/alexsbutchery/pose_profiles/<mob>.json` use the **exact same folder paths and JSON schema** across both Minecraft versions.
 
 ## What Applies When
 
-| Content | Path | Merge Behavior | Takes Effect |
-|---|---|---|---|
-| **Compat profiles / selections / disables** | `data/<namespace>/alexsbutchery/compat_profiles/<path>.json` | Same resource ID replaces; new IDs add | `/reload` (atomic: malformed reload keeps previous valid set) |
-| **Stage loot tables** | `data/alexsbutchery/loot_table/carcass/<mob>/<stage>.json` | Replace | `/reload` |
-| **Native fallback tables** | `data/alexsbutchery/loot_table/carcass_native/<mob>/<stage>/<group>.json` | Replace | `/reload` |
-| **Recipes & conversions** | `data/<namespace>/recipe/*.json` | Replace / add | `/reload` (restart for `compat.*` config changes) |
-| **Tags** | `data/<namespace>/tags/{block,item,entity_type}/*.json` | Tag merge (`"replace": true` clears) | `/reload` |
-| **Advancements** | `data/<namespace>/advancement/*.json` | Replace / add | `/reload` |
-| **Pose & item presentation profiles** | `assets/alexsbutchery/pose_profiles/<mob>.json` *(resource pack)* | Replace | `F3+T` (visual only; server selection bounds stay bundled) |
+| Content | Forge 1.20.1 Path | NeoForge 1.21.1 Path | Merge Behavior | Takes Effect |
+|---|---|---|---|---|
+| **Compat profiles / selections / disables** | `data/<ns>/alexsbutchery/compat_profiles/<path>.json` | `data/<ns>/alexsbutchery/compat_profiles/<path>.json` | Same resource ID replaces; new IDs add | `/reload` (atomic: malformed reload keeps previous valid set) |
+| **Stage loot tables** | `data/alexsbutchery/loot_tables/carcass/<mob>/<stage>.json` | `data/alexsbutchery/loot_table/carcass/<mob>/<stage>.json` | Replace | `/reload` |
+| **Native fallback tables** | `data/alexsbutchery/loot_tables/carcass_native/<mob>/<stage>/<group>.json` | `data/alexsbutchery/loot_table/carcass_native/<mob>/<stage>/<group>.json` | Replace | `/reload` |
+| **Recipes & conversions** | `data/<ns>/recipes/*.json` | `data/<ns>/recipe/*.json` | Replace / add | `/reload` (restart for `compat.*` config changes) |
+| **Tags** | `data/<ns>/tags/{blocks,items,entity_types}/*.json` | `data/<ns>/tags/{block,item,entity_type}/*.json` | Tag merge (`"replace": true` clears) | `/reload` |
+| **Advancements** | `data/<ns>/advancements/*.json` | `data/<ns>/advancement/*.json` | Replace / add | `/reload` |
+| **Pose & item presentation profiles** | `assets/alexsbutchery/pose_profiles/<mob>.json` | `assets/alexsbutchery/pose_profiles/<mob>.json` | Replace *(resource pack)* | `F3+T` (visual only; server selection bounds stay bundled) |
 
 ---
 
@@ -34,7 +38,7 @@ Every generated stage table (`alexsbutchery:carcass/<mob>/<stage>`) is an ordina
 
 When a stage is cut:
 1. The entry queries the server's resolved provider chain (`CompatState`) for `(entity, group, stage)`.
-2. The first active provider whose profile applies (including matching saved NBT `variants` if used) yields its item and count.
+2. The first active provider whose profile applies (including matching saved `MobData` `variants` if used) yields its item and count.
 3. Otherwise, the `fallback` table (`alexsbutchery:carcass_native/<mob>/<stage>/<group>`) rolls in the exact same loot context.
 4. Global loot modifiers run once on the stage table. If a datapack replaces a stage table completely without `compat_yield`, Alex's Butchery never rewrites its outputs afterwards.
 
@@ -94,13 +98,13 @@ All profile files are re-parsed on `/reload`. If **any** file has invalid JSON, 
 
 ## 2. Complete Copy-Pasteable Datapack Examples
 
-All five examples below correspond to the tested reference packs in `docs/compat-examples/` (verified by `CompatRuleTests`). Every datapack needs a root `pack.mcmeta`:
+All five examples below correspond to the tested reference packs in `docs/compat-examples/` (verified by `CompatRuleTests`). Every datapack needs a root `pack.mcmeta` (`"pack_format": 15` on **Forge 1.20.1**, or `"pack_format": 48` on **NeoForge 1.21.1**):
 
 ```json
 {
   "pack": {
-    "pack_format": 48,
-    "description": "Alex's Butchery custom compatibility pack"
+    "pack_format": 15,
+    "description": "Alex's Butchery custom compatibility pack (use 48 on NeoForge 1.21.1)"
   }
 }
 ```
@@ -167,7 +171,8 @@ File: `data/examplepack/alexsbutchery/compat_profiles/examplefood/komodo_dragon.
 
 ### Example 5: Plain Stage Loot Table Override (No `compat_yield`)
 
-File: `data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json`
+- **Forge 1.20.1**: `data/alexsbutchery/loot_tables/carcass/crocodile/cut_1.json`
+- **NeoForge 1.21.1**: `data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json`
 
 ```json
 {
@@ -193,7 +198,7 @@ File: `data/alexsbutchery/loot_table/carcass/crocodile/cut_1.json`
 
 ---
 
-## 3. Loot Conditions, Recipes & Tags
+## 3. Loot Conditions, Loot Functions, Recipes & Tags
 
 ### `alexsbutchery:mob_data` Loot Condition
 
@@ -207,9 +212,26 @@ Checks a boolean tag inside the carcass's `MobData` snapshot (passes if the key 
 }
 ```
 
+### Copying Carcass Appearance & Process Data in Custom Loot Tables
+
+- **Forge 1.20.1** uses vanilla `minecraft:copy_nbt` from `"source": "block_entity"` (`"source": "MobData"`, `"target": "BlockEntityTag.MobData"`).
+- **NeoForge 1.21.1** registers the `alexsbutchery:copy_carcass_data` loot function (`CopyCarcassDataFunction`), which writes bounded `MobData` (and active bleeding/acid timers when `"process": true`) into the dropped stack's canonical `minecraft:block_entity_data` component:
+
+```json
+{
+  "function": "alexsbutchery:copy_carcass_data",
+  "process": false
+}
+```
+
+*(Note: NeoForge 1.21.1 also accepts `BlockEntityTag` compounds inside `minecraft:custom_data` as a read fallback if a datapack uses `minecraft:copy_custom_data`.)*
+
 ### `alexsbutchery:rug` Recipe Type
 
-Shaped recipe serializer that copies `MobData` from the head ingredient onto the crafted rug (so white tiger heads produce white tiger rugs):
+Shaped recipe serializer that copies `MobData` from the head ingredient onto the crafted rug (so white tiger heads produce white tiger rugs).
+
+- **Forge 1.20.1** (`data/<ns>/recipes/*.json`): uses `"result": {"item": "alexsbutchery:tiger_rug"}`.
+- **NeoForge 1.21.1** (`data/<ns>/recipe/*.json`): uses `"result": {"id": "alexsbutchery:tiger_rug", "count": 1}`:
 
 ```json
 {
@@ -223,8 +245,7 @@ Shaped recipe serializer that copies `MobData` from the head ingredient onto the
     "a": {"item": "alexsbutchery:tiger_pelt"},
     "b": {"item": "alexsbutchery:tiger_head"}
   },
-  "result": {"id": "alexsbutchery:tiger_rug", "count": 1},
-  "show_notification": true
+  "result": {"id": "alexsbutchery:tiger_rug", "count": 1}
 }
 ```
 
@@ -234,12 +255,14 @@ Shaped recipe serializer that copies `MobData` from the head ingredient onto the
 |---|---|---|
 | `#alexsbutchery:butcherable` | Entity Type | All 82 Alex's Mobs entity IDs covered by Alex's Butchery |
 | `#alexsbutchery:replaced_by_carcass` | Item | Built-in replaced drops are removed only per declaring species (removing one with `replace: true` restores that death drop); **any extra item added by a pack is removed from all carcass kills** |
-| `#alexsbutchery:carcasses` | Item | All 82 fresh carcasses + 60 drained carcasses |
+| `#alexsbutchery:carcasses` | Item | All 82 fresh carcasses + 60 drained carcasses (`142` items) |
 | `#alexsbutchery:heads` / `#alexsbutchery:head_mounts` | Item | All 62 severed heads / all 62 wall-mounted trophies |
 | `#alexsbutchery:skeletons` | Item / Block | All 61 skeletons |
 | `#alexsbutchery:rugs` | Item / Block | All 4 pelt rugs (also in `#minecraft:dampens_vibrations`) |
 | `#alexsbutchery:floor_carcass` | Block | The 8 default floor-only giant carcasses |
 | `#butchery:boss_tool` | Item | Weapons allowed to deliver the carcass killing blow on a Void Worm |
+| `#butchery:raw_meat` / `#forge:raw_meat` / `#c:raw_meat` / `#c:foods/raw_meat` | Item | All 23 added raw meats (`#c:*` and `#minecraft:meat` populated on NeoForge 1.21.1) |
+| `#butchery:meat` / `#forge:cooked_meat` / `#c:cooked_meat` / `#c:foods/cooked_meat` | Item | Added meats (`#butchery:meat` and `#minecraft:meat` hold all 46 raw + cooked meats; `#forge:cooked_meat` / `#c:*cooked_meat` hold all 23 cooked meats) |
 
 ---
 
@@ -247,11 +270,13 @@ Shaped recipe serializer that copies `MobData` from the head ingredient onto the
 
 All condition fields (`action`, `mob`, `floor`) are optional. Valid `action` values: `kill`, `hang`, `bleed`, `head`, `skin`, `pluck`, `cut_1`, `cut_2`, `cut_3`, `acid`. (`floor` matches the species' built-in `MobDef.deathSpawnMode`.)
 
+*(Use `"icon": {"item": "alexsbutchery:void_worm_carcass"}` under `advancements/` on Forge 1.20.1, or `"icon": {"id": "alexsbutchery:void_worm_carcass", "count": 1}` under `advancement/` on NeoForge 1.21.1.)*
+
 ```json
 {
   "parent": "butchery:butcher",
   "display": {
-    "icon": {"id": "alexsbutchery:void_worm_carcass"},
+    "icon": {"id": "alexsbutchery:void_worm_carcass", "count": 1},
     "title": "Deep Void Butcher",
     "description": "Finish cutting a Void Worm carcass",
     "frame": "challenge"
@@ -273,10 +298,21 @@ All condition fields (`action`, `mob`, `floor`) are optional. Valid `action` val
 
 ## 5. Resource Packs: Pose & Presentation Profiles
 
-Resource packs can override `assets/alexsbutchery/pose_profiles/<mob>.json` (keyed by **mob ID**, e.g. `centipede.json`, not `centipede_head`). Press `F3+T` to reload profiles and clear model/presentation caches.
+Resource packs (`pack_format` **`15`** on 1.20.1; **`34`** on 1.21.1) can override `assets/alexsbutchery/pose_profiles/<mob>.json` (keyed by **mob ID**, e.g. `centipede.json`, not `centipede_head`). Press `F3+T` to reload profiles and clear model/presentation caches.
 
 > [!WARNING]
-> Resource-pack pose edits change **visual rendering only**. Hitboxes and selection outlines use the server-authoritative anatomy bundled in `data/alexsbutchery/carcass_bounds.json`, so extreme visual offsets may draw outside the clickable outline. The client logs overridden profiles on reload.
+> Resource-pack pose edits change **visual rendering only**. Hitboxes and selection outlines use the server-authoritative anatomy bundled in `data/alexsbutchery/carcass_bounds.json` (geometry revision `6`), so extreme visual offsets may draw outside the clickable outline. The client logs overridden profiles on reload.
+
+### World, Trophy & Rug Pose Keys
+
+All fields in `pose_profiles/<mob>.json` are optional:
+- **`lying`**: `roll` (default `90`), `pitch`, `yaw`, `offset` (`[x, y, z]`), `ignore` (array of part names excluded from ground-contact support, such as ears or fins), `rotations` (`{"part": [x, y, z]}` in degrees).
+- **`hanging`**: `flip` (default `180`), `pitch`, `legs`, `forelegs`, `leg_pitch`, `attachment` (ordered solid torso/hip parts used to seat on the hook; `binding` is accepted as a legacy alias), `rotations`.
+- **Stage & part overrides**: `skeletal` (boolean, for already-skeletal living models such as `bone_serpent` and `skelewag`), `scale`, `hide` (always-hidden gear parts), `head`, `cut_1`, `cut_2`, `segments` (multipart chain layout).
+- **Head, wall trophy & rug tuning**:
+  - `head_root` (default `"head"`), `head_scale` (default `1.0`), `head_offset` (`[x, y, z]`).
+  - `head_attachment`: Array of explicit solid cranium/neck child part names (for example `"head_attachment": ["headtop"]` on `bone_serpent`) used to seat an empty-root head group flush against the `15/16` wooden plaque face without measuring swept-back horns or hinged jaws.
+  - `rug`: `lift`, `pitch` (default `12`), and `scale` (default `1.0`).
 
 ### Tuning Item & Carry Presentation Without Touching World Poses
 
@@ -308,8 +344,13 @@ Add a `presentation` block inside a pose profile to tune item display or Carry O
 
 ## 6. World Upgrades & Removal
 
+- **Upgrading on Forge `1.20.1` (`0.1.x` / `0.2.0`–`0.2.2` → `0.2.3`)**:
+  - Existing placed carcasses, skeletons, rugs, and ongoing bleed/acid timers load cleanly and resume progress.
+  - Existing `0.2.2` Bone Serpent wall mounts automatically align flush against the `15/16` wooden plaque across all four horizontal facings without replacing blocks.
+  - Pre-`0.2.1` severed heads without `MobData` craft and mount using default textures without errors.
+  - Pre-`0.2.1` wall trophies keep their location unless an adjacent block behind them changes.
+  - Pre-addon stacks of bear, froststalker, tusklin, seal, whale, bunfungus meat, and turtle shells can be crafted 1:1 into Alex's Mobs Delight / Alex's Delight items.
 - **NeoForge `1.21.1` Release Baseline (`0.2.3`)**:
-  - `0.2.3` is the initial standalone NeoForge `1.21.1` release, aligned in version, content, and geometry revision (`6`, exported from Raguto's `alexsmobs 1.22.17` + `citadel 2.7.5`) with the Forge `1.20.1` `0.2.3` release.
-  - Item appearance and portable progress are stored in `minecraft:block_entity_data` (`DataComponents.BLOCK_ENTITY_DATA`), with fallback decoding for `minecraft:custom_data` `BlockEntityTag` payloads created by commands or datapacks.
-  - Plain stacks of bear, froststalker, tusklin, seal, whale, bunfungus meat, and turtle shells can be crafted 1:1 into active cooking-addon items.
-- **Removing Alex's Butchery**: Removing the mod from an existing world removes all `alexsbutchery:*` blocks, items, and block entities from saves (standard NeoForge behavior). Back up worlds first and remove any `alexsbutchery` datapack profiles or custom recipes referencing `alexsbutchery:*` items before loading without the mod.
+  - `0.2.3` is the initial standalone NeoForge `1.21.1` release, aligned in version, content (`82` species, `331` block/item forms), and geometry revision (`6`, exported from Raguto's `alexsmobs 1.22.17` + `citadel 2.7.5`) with Forge `1.20.1` `0.2.3`.
+  - Owned item appearance and portable progress are stored in `minecraft:block_entity_data` (`DataComponents.BLOCK_ENTITY_DATA`), with automatic read fallback for `minecraft:custom_data` `BlockEntityTag` payloads created by commands or datapacks.
+- **Removing Alex's Butchery**: Removing the mod from an existing world removes all `alexsbutchery:*` blocks, items, and block entities from saves (standard Forge/NeoForge registry behavior). Back up worlds first and remove any `alexsbutchery` datapack profiles or custom recipes referencing `alexsbutchery:*` items before loading without the mod.
