@@ -1,8 +1,8 @@
 # Alex's Butchery
 
-[Download 0.2.3](https://github.com/otectus/AlexsButchery/releases/tag/v0.2.3) · [Changelog](CHANGELOG.md) · [NeoForge 1.21.1 Edition](https://github.com/otectus/AlexsButchery/tree/neoforge-1.21.1)
+[CurseForge](https://www.curseforge.com/minecraft/mc-mods/alexs-butchery-compat) · [Releases (`0.2.3`)](https://github.com/otectus/AlexsButchery/releases) · [Changelog](CHANGELOG.md) · [NeoForge 1.21.1 Edition](https://github.com/otectus/AlexsButchery/tree/neoforge-1.21.1)
 
-Butchery add-on for Alex's Mobs (Forge 1.20.1), covering 82 of its 90 creatures: every one with something organic to
+Butchery add-on for Alex's Mobs on **Forge 1.20.1** (`main`, Java 17) and **NeoForge 1.21.1** ([`neoforge-1.21.1` branch](https://github.com/otectus/AlexsButchery/tree/neoforge-1.21.1), Java 21), covering 82 of its 90 creatures: every one with something organic to
 butcher (Spectre, Sunbird, Guster, Rocky Roller, Underminer, Enderiophage, Comb Jelly and the plant-like Flutter are left
 out). Cleaver kills drop a carcass, hang it on Butchery's hook, bleed it into a blood grate, take the head, skin or pluck
 it, cut it up for meat and Butchery's organs, mount the head at the taxidermy table and cure the skin on the skin rack. Carcasses are drawn with Alex's
@@ -32,10 +32,11 @@ the usual placement rules (Adventure mode, spawn protection, protection mods), a
 back its skin or leather, and Butchery's rack as any block would (an explosion destroys some).
 
 Which weapons turn a kill into a carcass follows Butchery's own options. With "Only Cleavers Drop Carcasses" on, a
-cleaver or Butcher's Touch is needed. Farmer's Delight's knives (and anything else in `farmersdelight:tools/knives`)
+cleaver or Butcher's Touch is needed (plus Butchery 5.3.1's ranged Hunter enchantment on NeoForge 1.21.1). Farmer's
+Delight's knives (and `#farmersdelight:tools/knives`, plus `#c:tools/knife` on NeoForge 1.21.1)
 count only when Butchery 5.3's "Farmers Delight Knives Drop Carcasses" is on; that option is in `config/Butchery.toml`
-under `[Farmers Delight Compatibility]`, off by default. Butchery 5.2 has no such option and treats those knives as
-cleavers, so with 5.2 they always butcher. A refused kill leaves the creature's ordinary drops alone.
+under `[Farmers Delight Compatibility]`, off by default. Butchery 5.2 (Forge 1.20.1) has no such option and treats those
+knives as cleavers, so with 5.2 they always butcher. A refused kill leaves the creature's ordinary drops alone.
 
 ## Documentation
 
@@ -55,7 +56,7 @@ separate first-person framing. Small creatures remain small. The client option `
 visual cap in blocks (`0` preserves world size); it changes no weight, blood, loot or selection geometry.
 Display contexts added by other Forge mods inherit their declared fallback's presentation.
 
-Carry On is optional (tested with Forge 1.20.1 builds `2.1.2.7`, `2.1.5` and `2.1.6`). Its pre-mixin capability gate
+Carry On is optional (tested with Forge 1.20.1 builds `2.1.2.7`, `2.1.5` and `2.1.6`, and NeoForge 1.21.1 builds `2.2.6.13` and `2.2.8`). Its pre-mixin capability gate
 verifies Carry On's target bytecode before applying visual hooks: supported builds read each carrier's saved block state
 and `tile` appearance, including cut stages, without ticking a preview, while unrecognized future Carry On builds
 automatically fall back to Carry On's native block rendering with one log notice instead of crashing. Explicit Carry On
@@ -63,7 +64,7 @@ replacement models take precedence. Set the client option `carryOnPresentation =
 Existing giant items remain recoverable: being placed at death and being unable to hang do not prohibit item recovery or
 override Carry On's pickup rules.
 
-Per-world settings live in `serverconfig/alexsbutchery-server.toml`. Restart/reopen the world after changing them;
+Per-world settings live in `<world>/serverconfig/alexsbutchery-server.toml` (with global defaults in `config/alexsbutchery-server.toml` on NeoForge 1.21.1, or `defaultconfigs/alexsbutchery-server.toml` for new worlds on Forge 1.20.1). Restart/reopen the world after changing `[carcasses]` or `[compat]`;
 client resource reload does not change server gameplay. Defaults preserve the eight existing block-at-death species.
 This optional large-game preset changes only death representation:
 
@@ -146,10 +147,11 @@ none). The guidance was recorded from Butchery 5.2 and 5.3 (their patch releases
 checked against them; with any other Butchery version Jade shows nothing for Butchery's blocks. Butchery 5.3 cannot bleed piglin brute corpses or brown horse carcasses (their
 bleeding handlers are no longer called), so Jade offers no next step for those there.
 
-Tested with (Forge 1.20.1, 47.4.23, the lowest the mod accepts): Butchery 5.2, 5.3 and 5.3.1, Alex's Mobs 1.22.9, Citadel 2.6.3 (also the lowest), Farmer's Delight
+Tested on **Forge 1.20.1** (`47.4.23+`, Java 17): Butchery 5.2, 5.3 and 5.3.1, Alex's Mobs 1.22.9, Citadel 2.6.3+, Farmer's Delight
 1.20.1-1.3.4, Alex's Mobs Delight 1.1.0, Alex's Delight 1.5, Immersive Tanning 1.1.1, Butchery: Alex's Mobs Addon
-1.0.1-BETA, JEI 15.20, Jade 11.13, Patchouli 85, Carry On 2.1.2.7, 2.1.5 and 2.1.6, and in the Ultima pack (Butchery 5.3.1, JEI 15.74). Alex's Delight 1.6
-targets NeoForge 1.21.1 and is not supported. Other food mods are not covered unless a datapack profile adds them.
+1.0.1-BETA, JEI 15.20, Jade 11.13, Patchouli 85, Carry On 2.1.2.7, 2.1.5 and 2.1.6, and in the Ultima pack (Butchery 5.3.1, JEI 15.74). (Alex's Delight 1.6
+targets NeoForge 1.21.1 and is not supported on Forge 1.20.1.)
+Tested on **NeoForge 1.21.1** (`21.1.176+`, Java 21; see the [`neoforge-1.21.1` edition](https://github.com/otectus/AlexsButchery/tree/neoforge-1.21.1)): Butchery 5.3.1, Raguto's Alex's Mobs Unofficial Port 1.22.17, Citadel Unofficial Port 2.7.5, Farmer's Delight 1.21.1-1.3.4, Immersive Tanning 1.4.2, JEI 19.44.0.403, Jade 15.0.5+neoforge, Patchouli 1.21.1-93-NEOFORGE, and Carry On 2.2.6.13 and 2.2.8. Other food mods are not covered unless a datapack profile adds them.
 
 ## Building
 

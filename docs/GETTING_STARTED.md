@@ -1,26 +1,52 @@
 # Getting Started
 
-**Alex's Butchery** is a Forge 1.20.1 compatibility and content add-on that integrates **Alex's Mobs** with **Butchery**. It adds carcasses, draining, skinning/plucking, multi-stage butchering, skeletons, severed heads, wall-mounted trophies, pelt rugs, wild meats, hides, and cooking-addon integration for **82 of Alex's Mobs' 90 creatures**—using Butchery's own tools, stations, and creative tabs.
+**Alex's Butchery** (`0.2.3`) is a compatibility and content add-on for **Forge 1.20.1** and **NeoForge 1.21.1** that integrates **Alex's Mobs** with **Butchery**. It adds carcasses, draining, skinning/plucking, multi-stage butchering, skeletons, severed heads, wall-mounted trophies, pelt rugs, wild meats, hides, and cooking-addon integration for **82 of Alex's Mobs' 90 creatures**—using Butchery's own tools, stations, and creative tabs.
 
 ## Requirements
 
+Choose the table matching your Minecraft version and mod loader.
+
+### Forge 1.20.1 (`alexs-butchery-0.2.3.jar`)
+
 | Mod / Dependency | Version | Side | Required? | Notes |
 |---|---|---|---|---|
-| Minecraft | `1.20.1` | Both | Required | Supports `[1.20.1,1.20.2)` |
-| Minecraft Forge | `47.4.23+` | Both | Required | Built with Java 17 |
+| Minecraft | `1.20.1` | Both | Required | Declared range `[1.20.1,1.20.2)` · Java 17 |
+| Minecraft Forge | `47.4.23+` | Both | Required | Minimum declared and tested Forge version |
 | **Butchery** (`butchery`) | `5.2+` | Both | Required | Tested on `5.2`, `5.3`, and `5.3.1` |
 | **Alex's Mobs** (`alexsmobs`) | `1.22.9+` | Both | Required | Provides the creatures and living models |
-| **Citadel** (`citadel`) | `2.6.3+` | Both | Required | Required by Alex's Mobs |
+| **Citadel** (`citadel`) | `2.6.3+` | Both | Required | Required by Alex's Mobs (`[2.6.3,)`) |
 | **Alex's Butchery** (`alexsbutchery`) | `0.2.3` | Both | Required | Adds all blocks, items, recipes, and logic |
-| **JEI** (`jei`) | `15.0+` | Both / Client UI | Optional | Adds the `Butchering` tab synced from the server |
-| **Jade** (`jade`) | `11.0+` | Both | Optional | Shows next tool, steps, progress, active addon, and Butchery's native blocks |
-| **Patchouli** (`patchouli`) | `1.20.1` | Client / Both | Optional | Adds the *Alex's Mobs* category to Butchery's *Butcher's Guide* |
-| **Farmer's Delight** (`farmersdelight`) | `1.20.1` | Both | Optional | Cutting board recipes for meats; optional knife carcass drops |
+| **JEI** (`jei`) | `15.0+` | Both / Client UI | Optional | Tested on `15.20.0.135` & `15.74`; adds the `Butchering` tab synced from the server |
+| **Jade** (`jade`) | `11.0+` | Both | Optional | Tested on `11.13`; shows next tool, steps, progress, active addon, and Butchery's native blocks |
+| **Patchouli** (`patchouli`) | `1.20.1-85+` | Client / Both | Optional | Adds the *Alex's Mobs* category to Butchery's *Butcher's Guide* |
+| **Farmer's Delight** (`farmersdelight`) | `1.20.1-1.3.4` | Both | Optional | Cutting board recipes for meats; optional knife carcass drops |
 | **Alex's Mobs Delight** (`alexsmobsdelight`) | `1.1.0` | Both | Optional | Carcasses yield this addon's meats/shells/tails/fish directly |
-| **Alex's Delight** (`alexsdelight`) | `1.5` | Both | Optional | Carcasses yield its bison and bunfungus meats; `1.6` (NeoForge 1.21.1) is unsupported |
+| **Alex's Delight** (`alexsdelight`) | `1.5` | Both | Optional | Carcasses yield its bison and bunfungus meats (note: `1.6` is for NeoForge 1.21.1) |
 | **Immersive Tanning** (`immersive_tanning`) | `1.1.1+` | Both | Optional | Lets you mount all 32 skins, pelts, and hides on its drying racks |
-| **Carry On** (`carryon`) | `2.1.2.7`, `2.1.5`, `2.1.6` | Both (client adapter) | Optional | Built-in client grip & stage/variant rendering when carrying carcass blocks (safe native fallback on unverified builds) |
+| **Carry On** (`carryon`) | `2.1.2.7`, `2.1.5`, `2.1.6` | Both (client adapter) | Optional | Pre-mixin `CarryOnGate` grip & stage/variant rendering; unrecognized future builds fall back safely to native carrying |
 | **Butchery: Alex's Mobs Addon** (`butchery_alexs_mobs`) | `1.0.1-BETA` | Both | Optional | Official addon; Alex's Butchery automatically defers its 6 creatures |
+
+### NeoForge 1.21.1 (`alexs-butchery-neoforge-1.21.1-0.2.3.jar`)
+
+| Mod / Dependency | Version | Side | Required? | Notes |
+|---|---|---|---|---|
+| Minecraft | `1.21.1` | Both | Required | Declared range `[1.21.1,1.22)` · Java 21 |
+| NeoForge | `21.1.176+` | Both | Required | Declared range `[21.1.176,21.2)`; tested on `21.1.250` and `21.1.268` |
+| **Butchery** (`butchery`) | `5.3.1+` | Both | Required | Tested on `5.3.1` (NeoForge 1.21.1) |
+| **Alex's Mobs (Unofficial Port)** (`alexsmobs`) | `1.22.17+` | Both | Required | Built & geometry-verified against **Raguto's `1.21.1-1.22.17`**; install only **one** `alexsmobs` port at a time |
+| **Citadel (Unofficial Port)** (`citadel`) | `2.7.5+` | Both | Required | Built & verified against **Raguto's `1.21.1-2.7.5`** |
+| **Alex's Butchery** (`alexsbutchery`) | `0.2.3` | Both | Required | Adds all blocks, items, recipes, and logic |
+| **JEI** (`jei`) | `19.0+` | Both / Client UI | Optional | Tested on `19.44.0.403`; adds the `Butchering` tab synced from the server |
+| **Jade** (`jade`) | `15.0+` | Both | Optional | Tested on `15.0.5+neoforge`; shows next tool, steps, progress, active addon, and Butchery `5.3.1`'s native blocks |
+| **Patchouli** (`patchouli`) | `1.21.1-93+` | Client / Both | Optional | Tested on `1.21.1-93-NEOFORGE`; adds the *Alex's Mobs* category to Butchery's *Butcher's Guide* |
+| **Farmer's Delight** (`farmersdelight`) | `1.21.1-1.3.4+` | Both | Optional | Cutting board recipes for meats; optional knife carcass drops |
+| **Cooking Addons** (`alexsmobsdelight`, `alexsdelight`) | Schema v1 profiles | Both | Optional | Built-in `compat_profiles` activate automatically when a matching `1.21.1` provider mod is installed |
+| **Immersive Tanning** (`immersive_tanning`) | `1.4.2+` | Both | Optional | Lets you mount all 32 skins, pelts, and hides on its drying racks |
+| **Carry On** (`carryon`) | `2.2.6.13`, `2.2.7`–`2.2.8` | Both (client adapter) | Optional | Pre-mixin `CarryOnGate` grip & stage/variant rendering (tested on `2.2.6.13` and `2.2.8`); unrecognized builds fall back safely to native carrying |
+| **Butchery: Alex's Mobs Addon** (`butchery_alexs_mobs`) | Optional | Both | Optional | Official addon; Alex's Butchery automatically defers its 6 creatures if installed |
+
+> [!WARNING]
+> **NeoForge 1.21.1 Alex's Mobs Port Rule:** Multiple unofficial `1.21.1` ports share the `alexsmobs` mod ID (for example Raguto's port vs. *Alex's Mobs Neo*). Never install two `alexsmobs` JARs simultaneously—FML mod discovery will refuse to boot. Alex's Butchery `0.2.3` is compiled and geometry-verified (`1,314` posed anatomy entries) against **Raguto's Alex's Mobs Unofficial Port `1.22.17`** and **Citadel Unofficial Port `2.7.5`**.
 
 In multiplayer, install Alex's Butchery and all required dependencies on both the client and the dedicated server. Optional mods that register items, recipes, or server data (such as Farmer's Delight, cooking addons, Immersive Tanning, or Jade server providers) must match on both sides.
 
@@ -48,7 +74,7 @@ Alex's Butchery registers **no custom keybinds**. Everything uses standard Minec
 
 2. **Hunt an eligible adult creature with a cleaver.**
    - Approach an adult Alex's Mobs creature (such as a **Gazelle**, **Grizzly Bear**, or **Roadrunner**). Babies never drop carcasses.
-   - Deliver the killing blow with a **Cleaver** (or a weapon enchanted with *Butcher's Touch*).
+   - Deliver the killing blow with a **Cleaver** (or a weapon enchanted with *Butcher's Touch*—or Butchery `5.3.1`'s ranged *Hunter* enchantment on NeoForge 1.21.1).
    - Most creatures drop a **carcass item** that preserves the creature's appearance (such as a white tiger coat, antlers, tusks, or variant). Eight giant species—including the **Elephant**, **Orca**, and **Void Worm**—spawn directly as a placed block on the ground.
 
 3. **Carry and hang the carcass.**

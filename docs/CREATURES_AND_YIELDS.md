@@ -28,7 +28,7 @@ Eight Alex's Mobs creatures have nothing organic to butcher and are intentionall
 
 ## Complete Creature Reference (All 82)
 
-Columns show default (`SPECIES_DEFAULT`) behavior and native (`Alex's Butchery`) drops before cooking-addon replacements. `Group` markers (`[meat]`, `[shell]`, `[tail]`, `[tentacles]`, `[fish]`) indicate drops replaceable by cooking addons (see [Compatibility](COMPATIBILITY.md)).
+Columns show default (`SPECIES_DEFAULT`) behavior and native (`Alex's Butchery`) drops before cooking-addon replacements. When a supported cooking addon (`Alex's Mobs Delight` or `Alex's Delight`) or custom `compat_profiles` datapack is active, replaceable product groups (`meat`, `shell`, `tail`, `tentacles`, and `fish`) yield the provider's equivalent item directly inside the stage loot tables without changing hides, fur, scutes, fat, hooves, bones, heads, or Butchery organs (see [Compatibility](COMPATIBILITY.md)).
 
 ### Land Mammals (24)
 
@@ -161,7 +161,7 @@ None of these have skeletons or skins, and none drop Butchery organs except Crim
 
 ### Meat Families (23 families → 46 items)
 
-Every raw meat cooks into its cooked counterpart via **Smelting** (200 ticks), **Smoking** (100 ticks), or **Campfire Cooking** (600 ticks), granting `0.35` XP. Raw meats join `#forge:raw_meat`, `#butchery:raw_meat`, and `#butchery:meat`; cooked meats join `#forge:cooked_meat` and `#butchery:meat`.
+Every raw meat cooks into its cooked counterpart via **Smelting** (200 ticks), **Smoking** (100 ticks), or **Campfire Cooking** (600 ticks), granting `0.35` XP. Raw meats join `#butchery:raw_meat`, `#butchery:meat`, and `#forge:raw_meat` (plus `#minecraft:meat`, `#c:raw_meat`, and `#c:foods/raw_meat` on NeoForge 1.21.1); cooked meats join `#butchery:meat` and `#forge:cooked_meat` (plus `#minecraft:meat`, `#c:cooked_meat`, and `#c:foods/cooked_meat` on NeoForge 1.21.1).
 
 | Meat Family | Raw ID (`alexsbutchery:...`) | Raw Food / Sat | Cooked ID (`alexsbutchery:...`) | Cooked Food / Sat |
 |---|---|---|---|---|

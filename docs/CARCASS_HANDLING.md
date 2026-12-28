@@ -17,17 +17,17 @@ A kill produces a carcass when all of the following are true:
   - If **Only Cleavers Drop Carcasses** is `true` (default), the main-hand weapon must be:
     - A Butchery cleaver (`#butchery:cleaver`),
     - Another mod's cleaver (`#forge:cleaver` / `#c:cleaver`),
-    - Enchanted with **Butcher's Touch** (`butchery:butcherstouch`), or
-    - A **Farmer's Delight knife** (`#farmersdelight:tools/knives`), **only** when allowed by Butchery's version rules:
-      - **Butchery 5.2**: Farmer's Delight knives are tagged as cleavers and always count.
-      - **Butchery 5.3+**: Farmer's Delight knives count only when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` under `["Farmers Delight Compatibility"]` (it defaults to `false`). A Butchery cleaver that also carries a knife tag still counts as a cleaver.
+    - Enchanted with **Butcher's Touch** (`butchery:butcherstouch`)—or, on **NeoForge 1.21.1** (Butchery `5.3.1+`), Butchery's ranged **Hunter** enchantment (`butchery:hunter`), or
+    - A **Farmer's Delight / common knife** (`#farmersdelight:tools/knives`, plus `#c:tools/knife` on **NeoForge 1.21.1**), **only** when allowed by Butchery's version rules:
+      - **Butchery 5.2 (Forge 1.20.1)**: Farmer's Delight knives (`#farmersdelight:tools/knives`) are tagged as cleavers by Butchery and always count.
+      - **Butchery 5.3+ (Forge 1.20.1 & NeoForge 1.21.1)**: Knives count only when **Farmers Delight Knives Drop Carcasses** (`FD_CARCASS_DROP`) is `true` in `config/Butchery.toml` under `["Farmers Delight Compatibility"]` (defaults to `false`). A Butchery cleaver that also carries a knife tag still counts as a cleaver.
   - **Void Worm (`alexsmobs:void_worm`)**: Always requires a weapon in `#butchery:boss_tool` (such as a **Netherite Cleaver**) for the killing blow in addition to the rules above.
 
 ### Death Drop Replacement (`replaceMobDrops`)
 
 When `mobs.replaceMobDrops` is `true` (default) and a carcass is created:
 - Alex's Butchery removes the ordinary death drops that the carcass will yield later—**per species** (meat, fur, hides, horns, feathers for birds that drop them, ink, bones for bone creatures, maggots, bunfungus red mushrooms, tusklin porkchops, and active cooking-addon meat equivalents, including cooked drops from burning deaths and extra rolls such as Alex's Mobs Delight's Dimensional Slicer).
-- Specialty drops (such as crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, eggs, effect-holding seagulls) and **any stack with item NBT/tag data** are kept.
+- Specialty drops (such as crocodile claws/tails, bunfungus ears/hats, mantis shrimp tools, eggs, effect-holding seagulls) and **any stack carrying item NBT data (1.20.1) or non-default item components (1.21.1)** are kept.
 - If a kill is refused (wrong weapon, baby, void, protected block placement), ordinary death drops are left untouched.
 
 ---
@@ -58,7 +58,7 @@ While carrying carcasses in your inventory (when Butchery's **Weighted Carcasses
 
 ### Portable Progress & Carry On
 
-- Mining a **whole** carcass (`stage 0` on ground or `stage 1` hanging) returns the carcass item preserving its `MobData` appearance snapshot and active **Bleeding** (`Bleeding`, `BleedTicks`, `Fills`) or **Acid** (`AcidTicks`) progress.
+- Mining a **whole** carcass (`stage 0` on ground or `stage 1` hanging) returns the carcass item preserving its `MobData` appearance snapshot and active **Bleeding** (`Bleeding`, `BleedTicks`, `Fills`) or **Acid** (`AcidTicks`) progress (stored in `BlockEntityTag` item NBT on Forge 1.20.1, or `minecraft:block_entity_data` / `DataComponents.BLOCK_ENTITY_DATA` on NeoForge 1.21.1).
 - Mining a **partially butchered** carcass drops **Meat Scraps** (`butchery:meat_scraps`), matching Butchery.
 - Picking up and placing carcasses with **Carry On** preserves appearance, cut stage, and bleeding/acid timers. If a hook-required carcass is picked up mid-bleed and placed on the floor without a hook/rope above it, bleeding **pauses safely** until it is hung again—never resetting or double-paying blood.
 
@@ -69,7 +69,7 @@ While carrying carcasses in your inventory (when Butchery's **Weighted Carcasses
 - **74 hookable species** can hang from Butchery's **Hook** (`butchery:hook`) or **Rope** (`butchery:rope`).
 - Right-click the hook or rope with a fresh carcass, drained carcass, or skeleton in your main hand while the block directly below the support is air.
 - Hanging on a **Rope** advances the rope's blockstate (`0 → 1 → 2 → 3` or `4 → 5 → 6 → 7`; states `3` and `7` are full).
-- Hanging obeys standard block-placement checks (Adventure mode `CanPlaceOn`, spawn protection, world border, and Forge block-place protection events). Refused attempts keep the carcass item, rope, and block untouched.
+- Hanging obeys standard block-placement checks (Adventure mode `CanPlaceOn`, spawn protection, world border, and Forge/NeoForge block-place protection events). Refused attempts keep the carcass item, rope, and block untouched.
 - Attempting to hang one of the 8 non-hookable giant species displays `"This carcass cannot be hung; butcher it where it lies"`.
 
 ---
@@ -110,7 +110,7 @@ Once a bleeding carcass is drained (or immediately on a bloodless carcass), righ
 
 Notes:
 - **Skip logic**: Headless creatures skip `head`; skinless and bloodless creatures skip `skin`/`pluck`.
-- **Anatomical conditions**: Elephants drop `alexsbutchery:elephant_tusk` (75% chance) only if the killed elephant had `Tusked = true` (or lacks that NBT key); Moose drop `alexsmobs:moose_antler` (80% chance) only if `Antlered = true` (or absent).
+- **Anatomical conditions**: Elephants drop `alexsbutchery:elephant_tusk` (75% chance) only if the killed elephant had `Tusked = true` (or lacks that key); Moose drop `alexsmobs:moose_antler` (80% chance) only if `Antlered = true` (or absent).
 - **Looting & durability**: If Butchery's **Looting Enchantment** option is enabled, each cut rolls `1 + LootingLevel` times. The tool's enchantments are read *before* taking 1 durability damage, so the final hit that breaks a cleaver or knife still applies Looting properly.
 - **Organs**: Rolled from `butchery:blocks/organs_drop_1..3` on `cut_1`–`cut_3` when Butchery's **Organs** option is enabled, except for bloodless mobs and **Warped Mosco**.
 - **Visual progression**: Cut stages swap to separate muscle/tissue geometry, expose ribs, shed turtle shells at `cut_1`, and shorten multipart chains (Anacondas, Cave Centipedes, Bone Serpents, Void Worms) segment by segment.
@@ -118,6 +118,8 @@ Notes:
 ---
 
 ## 6. Acid & Skeletons
+
+![Alex's Butchery exhibition room displaying fitted skeletons of desert, forest, and aquatic creatures](/screenshots/docs/alexs-butchery/fitted-animal-skeletons-exhibit.webp "Fitted skeletal geometry dissolved from whole carcasses using Butchery's Bottle of Sulfuric Acid.")
 
 - **Pouring sulfuric acid**: Right-click any **whole** carcass (`stage 0` ground or `stage 1` hanging, fresh or drained, **not** currently bleeding) of a creature with bones with a **Bottle of Sulfuric Acid** (`#forge:acid_bottle` / `#c:acid_bottle`).
   - Consumes the acid bottle and returns an empty `minecraft:glass_bottle`.
@@ -136,7 +138,7 @@ Alex's Butchery adds **32 distinct skins, pelts, and hides** (plus Kangaroo drop
 
 1. **Hang the skin**: Right-click an empty Butchery Skin Rack with an Alex's Butchery skin/pelt/hide.
 2. **Apply salt**: Right-click the rack with **Salt** (`butchery:salt`, `#forge:salt`, or `#c:salt`).
-3. **Wet with a sponge**: Right-click the salted rack with a wet Butchery **Sponge** (`butchery:sponge` with `spongeWetness >= 1.0`). This consumes 1 point of wetness and starts a **1,800-tick (90-second)** curing timer.
+3. **Wet with a sponge**: Right-click the salted rack with a wet Butchery **Sponge** (`butchery:sponge` soaked in a cauldron with `spongeWetness >= 1.0` in its item NBT / `minecraft:custom_data`). This consumes 1 point of wetness and starts a **1,800-tick (90-second)** curing timer.
 4. **Collect leather**: Once cured, right-click the rack to pop off `minecraft:leather` and automatically restore Butchery's empty rack.
 
 - **Retrieving an uncured skin**: While hung or salted (before wetting), **Sneak + right-click with an empty hand** to take the skin back and restore Butchery's empty rack.

@@ -6,7 +6,7 @@ Alex's Butchery turns 62 of its creatures' heads into collectible severed heads,
 
 ## 1. Appearance Preservation (`MobData`)
 
-When a creature is killed with a cleaver, its visual snapshot (`BlockEntityTag.MobData`) is saved onto the carcass, passed into the harvested **Head** at the `head` stage, and carried automatically into:
+When a creature is killed with a cleaver, its visual snapshot (`MobData`, stored inside `BlockEntityTag` item NBT on Forge 1.20.1 or `minecraft:block_entity_data` / `DataComponents.BLOCK_ENTITY_DATA` on NeoForge 1.21.1) is saved onto the carcass, passed into the harvested **Head** at the `head` stage, and carried automatically into:
 - **Wall-Mounted Head Trophies** (`TaxidermyResultMixin` copies `MobData` from the head slot at Butchery's Taxidermy Table).
 - **Pelt Rugs** (`alexsbutchery:rug` recipe copies `MobData` from the head used in crafting).
 - **Skeletons** (acid preserves `MobData` for variant/size models).
@@ -17,7 +17,7 @@ Examples of preserved looks:
 - **Terrapin** shell colors & patterns, **Catfish** sizes (`CatfishSize`), **Depressurized Blobfish**, **Silverback Gorilla**, **Leader Gelada Monkey**, **Queen Leafcutter Ant**, and size-scaled species (`BlobfishScale`, `TurtleScale`, `TriopsScale`, `PupfishScale`, `MosquitoScale`).
 
 > [!NOTE]
-> Heads harvested prior to version `0.2.1` (which have no saved `MobData`) craft and mount cleanly using the species' default appearance.
+> Heads harvested prior to version `0.2.1` on Forge 1.20.1 (or command-spawned heads without `MobData`) craft and mount cleanly using the species' default appearance. On NeoForge 1.21.1, datapack or command stacks supplying `BlockEntityTag.MobData` inside `minecraft:custom_data` also decode seamlessly.
 
 ---
 
@@ -25,7 +25,7 @@ Examples of preserved looks:
 
 - Harvested at the `head` stage with a **Cleaver** (the first cut on a drained carcass, or first cut on bloodless mobs with heads).
 - Placeable on floors facing toward the player (`FACING`).
-- **Selection vs. collision**: Selecting a head uses its **exported rendered anatomy** (`CarcassBounds`), so an elephant's trunk/tusks or a whale's jaw extending past its block can be clicked directly. Collision stays a compact `4,0,4` to `12,8,12` block center.
+- **Selection vs. collision**: Selecting a head uses its **exported rendered anatomy** (`CarcassBounds`, geometry revision `6`), so an elephant's trunk/tusks or a whale's jaw extending past its block can be clicked directly. Collision stays a compact `4,0,4` to `12,8,12` block center.
 - Tagged `#butchery:heads` so **Butchery's Hammer** breaks unwanted heads down, and `#butchery:scrappable` for Butchery's meat grinder. Mining drops the head with its `MobData` intact.
 - **20 Headless Species** (no head block/item): Banana Slug, Blobfish, Catfish, Cosmic Cod, Devil's Hole Pupfish, Fly, Flying Fish, Giant Squid, Jerboa, Lobster, Mantis Shrimp, Mimic Octopus, Mimicube, Mudskipper, Mungus, Murmur, Rain Frog, Straddler, Stradpole, Triops.
 
@@ -53,8 +53,8 @@ The empty mount size matches the creature's trophy size:
 ### Wall Placement & Geometry
 
 - **Wall-hung**: Head mounts place onto the side of any sturdy block face (`isFaceSturdy`), facing outward. Placement is refused where there is no sturdy wall behind the plaque.
-- **Wall support**: If the wall behind a trophy is broken, the trophy drops as an item preserving its `MobData` appearance. (Mounts placed before `0.2.1` stay where placed until an adjacent block behind them changes.)
-- **Flush contact & plaques**: Small trophies use a half-width, half-height regular wall plaque rather than Butchery's tilted tabletop stand. Skulls sit flush against the wood plaque face (`15/16`)—using declared `head_attachment` cranium parts where a creature's head group root is empty and carries swept-back horns (such as the Bone Serpent)—and both selection and collision cover the real plaque size (including the large plaque's lower trim).
+- **Wall support**: If the wall behind a trophy is broken, the trophy drops as an item preserving its `MobData` appearance. (Mounts placed before `0.2.1` on Forge 1.20.1 stay where placed until an adjacent block behind them changes.)
+- **Flush contact & plaques**: Small trophies use a half-width, half-height regular wall plaque rather than Butchery's tilted tabletop stand. Skulls sit flush against the wood plaque face (`15/16`) across all four horizontal facings—using declared `head_attachment` cranium parts where a creature's head group root is empty and carries swept-back horns (such as `"head_attachment": ["headtop"]` on the Bone Serpent)—and both selection and collision cover the real plaque size (including the large plaque's lower trim).
 
 ---
 
